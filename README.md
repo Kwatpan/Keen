@@ -26,6 +26,7 @@ The app stores data locally on the machine in the user data directory, so it run
 - Time tracking in minutes
 - Weekly overview with completion rate, daily progress, project totals, and task activity history
 - Persistent task history for logging, completion, deletion, and restoration, including existing deleted tasks
+- Multi-year dashboard with selectable overview ranges, an activity heatmap, year-over-year trends, project breakdowns, and task drill-down
 - Copy or save weekly summaries as text files
 - Keyboard shortcuts: `Ctrl+K` for navigation, `/` for search, `T` for today, and arrow keys to change dates
 - Responsive layout with system-aware light and dark themes
@@ -40,6 +41,7 @@ The app stores data locally on the machine in the user data directory, so it run
 - `renderer/styles/` — design tokens, base styles, responsive layout, and components
 - `renderer/app.js`, `state.js`, `views.js`, `utils.js` — renderer behavior and views
 - `storage/` — SQLite schema and migrations (`db.js`), legacy JSON import (`migrate-json.js`), IPC handlers (`ipc.js`)
+- `storage/seed-dashboard.js` — deterministic three-year dashboard sample data, isolated in an in-memory database
 - `test/` — storage tests
 - `package.json` — project metadata and build scripts
 - `dist/` — generated Windows installer output after packaging
@@ -81,6 +83,10 @@ npm run dist
 
 This packages the app as a Windows NSIS installer and places the output in the `dist` folder.
 
+## Preview the dashboard with sample data
+
+Run `npm run seed:dashboard` to launch Keen with three years of generated sample data. This mode uses only an in-memory SQLite database, skips the normal user-data database and legacy JSON import, and discards all sample changes when the app closes.
+
 ## Production notes
 
 The current build is configured for Windows and produces an NSIS installer with desktop/start menu shortcuts enabled.
@@ -95,6 +101,7 @@ Windows may show an "Unknown publisher" warning when installing the app because 
 4. Choose a status, edit task details, or reorder tasks as work changes
 5. Open Projects to organize work into colored folders, review project tasks, and archive or restore projects
 6. Open the weekly view to review totals, copy a summary, or save it as a text file
+7. Open Dashboard (Stats on mobile) to explore trends and drill into a day or month
 
 ## Troubleshooting
 
@@ -119,7 +126,7 @@ This project currently has no public license declared in `package.json`.
 If you plan to extend the app, the main areas to review are:
 
 - database schema and migrations in `storage/db.js`
-- UI logic and rendering flow in `renderer/index.html`
+- UI logic and rendering flow in `renderer/app.js` and `renderer/views.js`
 - packaging configuration in `package.json`
 
 The app is intentionally simple and self-contained, which makes it easy to modify for personal productivity workflows.

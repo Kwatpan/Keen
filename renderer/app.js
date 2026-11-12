@@ -16,6 +16,8 @@ const detailPanel = document.getElementById('detail-panel');
 const shellElement = document.getElementById('shell');
 let toastTimer = 0;
 let draggedTaskId = '';
+let dashboardRequest = 0;
+let drilldownRequest = 0;
 
 function applyTheme() {
   if (state.theme === 'system') document.documentElement.removeAttribute('data-theme');
@@ -38,9 +40,6 @@ function render() {
   viewElement.querySelectorAll('[data-project-color]').forEach((element) => {
     const color = element.dataset.projectColor;
     if (/^#[\da-f]{6}$/i.test(color)) element.style.setProperty('--folder-color', color);
-  });
-  viewElement.querySelectorAll('[data-progress]').forEach((element) => {
-    element.firstElementChild.style.width = `${element.dataset.progress}%`;
   });
   viewElement.querySelectorAll('[data-task-index]').forEach((element) => {
     element.style.setProperty('--task-index', element.dataset.taskIndex);
@@ -136,6 +135,93 @@ async function refreshWeekHistory() {
   } catch (error) {
     console.error('Could not load weekly task history:', error);
     setMessage(error.message || 'Could not load weekly task history.', true);
+  }
+}
+
+function dashboardRange(period, bounds) {
+  const today = new Date();
+  let start;
+  let end;
+  if (period === 'week') {
+    start = monday(today);
+    end = addDays(start, 6);
+  } else if (period === 'month') {
+    start = new Date(today.getFullYear(), today.getMonth(), 1);
+    end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  } else if (period === 'quarter') {
+    const firstMonth = Math.floor(today.getMonth() / 3) * 3;
+    start = new Date(today.getFullYear(), firstMonth, 1);
+    end = new Date(today.getFullYear(), firstMonth + 3, 0);
+  } else if (period === 'all') {
+    const fallback = ymd(today);
+    return {
+      from: bounds?.from_date || fallback,
+      to: bounds?.to_date || fallback,
+    };
+  } else {
+    start = new Date(today.getFullYear(), 0, 1);
+    end = new Date(today.getFullYear(), 11, 31);
+  }
+  return { from: ymd(start), to: ymd(end) };
+}
+
+async function refreshDashboard() {
+  if (state.activeView !== 'dashboard') return;
+  const request = ++dashboardRequest;
+  state.dashboard.error = null;
+  try {
+    const bounds = await window.ttm.analyticsBounds();
+    const range = dashboardRange(state.dashboard.period, bounds);
+    const year = state.dashboard.year;
+    const [summary, days, trend, projects, projectTrend, patterns, heatmap] = await Promise.all([
+      window.ttm.analyticsWeekSummary(range.from, range.to),
+      window.ttm.analyticsDailyTotals(range.from, range.to),
+      window.ttm.analyticsMonthlyTrend(`${year - 1}-01-01`, `${year}-12-31`),
+      window.ttm.analyticsProjectProgress(range.from, range.to),
+      window.ttm.analyticsProjectTrend(range.from, range.to),
+      window.ttm.analyticsPatterns(range.from, range.to),
+      window.ttm.analyticsDailyTotals(`${year}-01-01`, `${year}-12-31`),
+    ]);
+    if (request !== dashboardRequest || state.activeView !== 'dashboard') return;
+    state.dashboard.data = {
+      ...range,
+      period: state.dashboard.period,
+      bounds,
+      tasks: days.reduce((total, day) => total + day.tasks, 0),
+      done: days.reduce((total, day) => total + day.done, 0),
+      minutes: days.reduce((total, day) => total + day.minutes, 0),
+      summary,
+      days,
+      trend,
+      projects,
+      projectTrend,
+      patterns,
+      heatmap,
+    };
+    render();
+  } catch (error) {
+    if (request !== dashboardRequest) return;
+    console.error('Could not load dashboard analytics:', error);
+    state.dashboard.error = error.message || 'Could not load dashboard analytics.';
+    render();
+    setMessage(state.dashboard.error, true);
+  }
+}
+
+async function openAnalyticsDrilldown(from, to, label) {
+  const request = ++drilldownRequest;
+  state.dashboard.drilldown = { from, to, label, tasks: [] };
+  render();
+  try {
+    const tasks = await window.ttm.analyticsTasks(from, to);
+    if (request !== drilldownRequest || state.activeView !== 'dashboard') return;
+    state.dashboard.drilldown = { from, to, label, tasks };
+    render();
+    viewElement.querySelector('[data-action="close-drilldown"]')?.focus({ preventScroll: true });
+  } catch (error) {
+    if (request !== drilldownRequest) return;
+    console.error('Could not load dashboard task details:', error);
+    setMessage(error.message || 'Could not load tasks for this chart selection.', true);
   }
 }
 
@@ -375,8 +461,13 @@ function navigate(view) {
   }
   state.activeView = view;
   state.editingTaskId = null;
+  if (view !== 'dashboard') {
+    drilldownRequest += 1;
+    state.dashboard.drilldown = null;
+  }
   render();
   if (view === 'week') void refreshWeekHistory();
+  if (view === 'dashboard') void refreshDashboard();
 }
 
 function updateCommandOptions() {
@@ -483,6 +574,25 @@ document.addEventListener('click', (event) => {
     void copyYesterday();
     return;
   }
+  if (action === 'drilldown') {
+    void openAnalyticsDrilldown(
+      actionButton.dataset.from,
+      actionButton.dataset.to,
+      actionButton.dataset.drillLabel
+    );
+    return;
+  }
+  if (action === 'close-drilldown') {
+    drilldownRequest += 1;
+    const drilldown = state.dashboard.drilldown;
+    state.dashboard.drilldown = null;
+    render();
+    if (drilldown) {
+      const selector = `[data-action="drilldown"][data-from="${CSS.escape(drilldown.from)}"][data-to="${CSS.escape(drilldown.to)}"]`;
+      viewElement.querySelector(selector)?.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (action === 'edit' || action === 'cancel-edit') {
     const task = actionButton.closest('.task-card');
     state.editingTaskId = action === 'edit' ? task.dataset.id : null;
@@ -526,6 +636,24 @@ viewElement.addEventListener('input', (event) => {
 });
 
 viewElement.addEventListener('change', (event) => {
+  if (event.target.matches('[data-dashboard-period]')) {
+    state.dashboard.period = event.target.value;
+    state.dashboard.data = null;
+    state.dashboard.drilldown = null;
+    drilldownRequest += 1;
+    render();
+    void refreshDashboard();
+    return;
+  }
+  if (event.target.matches('[data-dashboard-year]')) {
+    state.dashboard.year = Number(event.target.value);
+    state.dashboard.data = null;
+    state.dashboard.drilldown = null;
+    drilldownRequest += 1;
+    render();
+    void refreshDashboard();
+    return;
+  }
   if (event.target.id === 'theme-mode') {
     try {
       setTheme(event.target.value);
@@ -654,6 +782,29 @@ viewElement.addEventListener('dragend', () => {
   viewElement.querySelector('.is-dragging')?.classList.remove('is-dragging');
 });
 
+viewElement.addEventListener('keydown', (event) => {
+  const heatmapCell = event.target.closest?.('[data-heat-date]');
+  if (heatmapCell && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+    event.preventDefault();
+    const offset = event.key === 'ArrowLeft' ? -1
+      : event.key === 'ArrowRight' ? 1
+        : event.key === 'ArrowUp' ? -7 : 7;
+    const nextDate = ymd(addDays(new Date(`${heatmapCell.dataset.heatDate}T12:00:00`), offset));
+    const nextCell = viewElement.querySelector(`[data-heat-date="${nextDate}"]`);
+    if (nextCell) {
+      heatmapCell.tabIndex = -1;
+      nextCell.tabIndex = 0;
+      nextCell.focus();
+    }
+    return;
+  }
+  const chartPoint = event.target.closest?.('.trend-point[data-action="drilldown"]');
+  if (chartPoint && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    chartPoint.click();
+  }
+});
+
 toastUndo.addEventListener('click', () => void undoDelete());
 document.getElementById('toast-close').addEventListener('click', hideToast);
 commandInput.addEventListener('input', updateCommandOptions);
@@ -717,7 +868,7 @@ document.addEventListener('keydown', (event) => {
   } else if (event.key === '/' && state.activeView === 'today') {
     event.preventDefault();
     viewElement.querySelector('#task-search')?.focus();
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  } else if (['today', 'week'].includes(state.activeView) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     state.currentDate = addDays(state.currentDate, (event.key === 'ArrowLeft' ? -1 : 1) * (state.activeView === 'week' ? 7 : 1));
     render();
     if (state.activeView === 'week') void refreshWeekHistory();
@@ -734,6 +885,7 @@ render();
 try {
   await refreshTasks();
   render();
+  if (state.activeView === 'dashboard') void refreshDashboard();
   if (!state.themeError) setMessage('Saved on this computer.');
 } catch (error) {
   console.error('Could not load tasks:', error);

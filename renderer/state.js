@@ -10,12 +10,20 @@ function readThemePreference() {
 }
 
 const storedTheme = readThemePreference();
+const seedDashboard = new URLSearchParams(location.search).get('seed-dashboard') === '1';
 
 export const state = {
   tasks: Object.create(null),
   weekHistory: [],
-  activeView: 'today',
+  activeView: seedDashboard ? 'dashboard' : 'today',
   currentDate: new Date(),
+  dashboard: {
+    period: 'year',
+    year: new Date().getFullYear(),
+    data: null,
+    drilldown: null,
+    error: null,
+  },
   projects: [],
   projectFolders: [],
   selectedProjectId: null,
