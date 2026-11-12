@@ -1,11 +1,10 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
 const path = require('path');
 const { openDb, createRepo } = require('./storage/db');
-const { createSeededDatabase } = require('./storage/seed-dashboard');
 const { importLegacyJson } = require('./storage/migrate-json');
 const { registerIpc } = require('./storage/ipc');
 
-if (app.commandLine.hasSwitch('seed-dashboard')) {
+if (app.commandLine.hasSwitch('seed-dashboard') && !app.isPackaged) {
   app.setPath('userData', path.join(app.getPath('temp'), 'keen-dashboard-seed-profile'));
 }
 
@@ -33,7 +32,9 @@ function createWindow() {
 
 function startStorage() {
   const seedMode = app.commandLine.hasSwitch('seed-dashboard');
-  db = seedMode ? createSeededDatabase() : openDb(app.getPath('userData'));
+  db = seedMode
+    ? require('./storage/seed-dashboard').createSeededDatabase()
+    : openDb(app.getPath('userData'));
   const repo = createRepo(db);
   if (!seedMode) {
     try {
@@ -55,7 +56,15 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.whenReady().then(() => { startStorage(); createWindow(); });
+  app.whenReady().then(() => {
+    if (app.commandLine.hasSwitch('seed-dashboard') && app.isPackaged) {
+      dialog.showErrorBox('Dashboard preview unavailable', 'Sample data mode is available only in the development checkout.');
+      app.quit();
+      return;
+    }
+    startStorage();
+    createWindow();
+  });
   app.on('before-quit', () => { if (db) db.close(); });
   app.on('window-all-closed', () => app.quit());
 }
