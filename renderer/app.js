@@ -33,6 +33,7 @@ function render() {
   const activeElement = document.activeElement;
   const focusKey = activeElement?.dataset.focusKey;
   const selectionStart = typeof activeElement?.selectionStart === 'number' ? activeElement.selectionStart : null;
+  const projectStageWasOpen = viewElement.querySelector('[data-project-stage]')?.classList.contains('is-open');
   const page = renderPage();
   pageTitle.textContent = page.title;
   pageSubtitle.textContent = page.subtitle;
@@ -45,7 +46,10 @@ function render() {
     element.style.setProperty('--task-index', element.dataset.taskIndex);
   });
   const projectStage = viewElement.querySelector('[data-project-stage]');
-  if (projectStage) projectStage.style.setProperty('--task-count', projectStage.dataset.taskCount);
+  if (projectStage) {
+    projectStage.style.setProperty('--task-count', projectStage.dataset.taskCount);
+    if (projectStageWasOpen) projectStage.classList.add('is-open');
+  }
   const detailTask = state.projectTasks.find((task) => task.id === state.selectedProjectTaskId);
   shellElement.classList.toggle('has-detail', Boolean(detailTask));
   detailPanel.hidden = !detailTask;
