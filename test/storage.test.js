@@ -6,6 +6,7 @@ const path = require('path');
 const assert = require('assert');
 const Database = require('better-sqlite3');
 const { openDb, createRepo, parseMinutes, MIGRATIONS } = require('../storage/db');
+const { createSeededDatabase } = require('../storage/seed-dashboard');
 const { importLegacyJson } = require('../storage/migrate-json');
 const { registerIpc } = require('../storage/ipc');
 const parseMinutesInput = require('../storage/time');
@@ -110,6 +111,32 @@ async function run() {
     assert.deepStrictEqual(repo.monthlyTrend('2026-01-01', '2026-12-31'), [
       { month: '2026-11', tasks: 3, done: 1, minutes: 75 },
     ]);
+    assert.deepStrictEqual(handlers['analytics:bounds'](), {
+      from_date: '2026-11-02',
+      to_date: '2026-11-03',
+    });
+    assert.deepStrictEqual(
+      handlers['analytics:daily-totals'](null, '2026-11-02', '2026-11-03'),
+      [
+        { day: '2026-11-02', tasks: 2, done: 1, minutes: 75 },
+        { day: '2026-11-03', tasks: 1, done: 0, minutes: 0 },
+      ]
+    );
+    assert.deepStrictEqual(handlers['analytics:week-summary'](null, '2026-11-02', '2026-11-03')
+      .map(({ project, tasks }) => [project, tasks]), [['alpha', 2], ['No project', 1]]);
+    assert.deepStrictEqual(
+      handlers['analytics:monthly-trend'](null, '2026-11-01', '2026-11-30'),
+      [{ month: '2026-11', tasks: 3, done: 1, minutes: 75 }]
+    );
+    assert.deepStrictEqual(
+      handlers['analytics:patterns'](null, '2026-11-02', '2026-11-03')
+        .map(({ weekday }) => weekday),
+      [1, 2]
+    );
+    assert.strictEqual(handlers['analytics:tasks'](null, '2026-11-02', '2026-11-03').length, 3);
+    assert.throws(() => handlers['analytics:daily-totals'](null, '2026-11-05', '2026-11-04'), /range/);
+    assert.throws(() => handlers['analytics:tasks'](null, '2026-11-01', '2026-12-02'), /range/);
+    assert.throws(() => handlers['analytics:project-trend'](null, 'not-a-date', '2026-11-03'), /date/);
     const project = handlers['projects:create'](null, { name: 'Roadmap', color: '#3B6EA8' });
     assert.deepStrictEqual([project.name, project.color, project.archived], ['Roadmap', '#3B6EA8', 0]);
     const projectTask = handlers['tasks:save'](null, {
@@ -119,6 +146,17 @@ async function run() {
     assert.deepStrictEqual(
       [projectSummary.tasks, projectSummary.done, projectSummary.minutes],
       [1, 0, 30]
+    );
+    assert.deepStrictEqual(
+      handlers['analytics:project-progress'](null, '2026-11-10', '2026-11-10')
+        .filter((item) => item.name === 'Roadmap')
+        .map(({ tasks, done, minutes }) => [tasks, done, minutes]),
+      [[1, 0, 30]]
+    );
+    assert.deepStrictEqual(
+      handlers['analytics:project-trend'](null, '2026-11-10', '2026-11-10')
+        .map(({ month, project, tasks, minutes }) => [month, project, tasks, minutes]),
+      [['2026-11', 'Roadmap', 1, 30]]
     );
     assert.deepStrictEqual(
       handlers['projects:tasks'](null, String(project.id)).map(({ title, status, mins }) => [title, status, mins]),
@@ -231,6 +269,24 @@ async function run() {
     cancelSummary = true;
     assert.deepStrictEqual(await handlers['summary:save'](null, summary), { saved: false });
     await assert.rejects(() => handlers['summary:save'](null, '  '), /summary/);
+
+    const seededDb = createSeededDatabase(new Date('2026-11-12T12:00:00.000Z'));
+    try {
+      const databaseFile = seededDb.prepare('PRAGMA database_list').get().file;
+      assert.strictEqual(databaseFile, '', 'dashboard seed stays in an in-memory database');
+      const seededRepo = createRepo(seededDb);
+      const bounds = seededRepo.analyticsDateBounds();
+      assert.strictEqual(bounds.from_date, '2023-11-12');
+      assert.strictEqual(bounds.to_date, '2026-11-12');
+      assert.ok(seededRepo.dailyTotals(bounds.from_date, bounds.to_date).length > 700);
+      assert.ok(seededRepo.projectTrend(bounds.from_date, bounds.to_date).length > 100);
+      assert.strictEqual(
+        seededDb.prepare(`SELECT COUNT(*) AS count FROM tasks`).get().count,
+        seededRepo.analyticsTasks(bounds.from_date, bounds.to_date).length
+      );
+    } finally {
+      seededDb.close();
+    }
 
     console.log('ALL PASSED');
   } finally {

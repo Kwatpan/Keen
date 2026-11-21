@@ -31,6 +31,14 @@ function assertHistoryRange(from, to) {
   }
 }
 
+function assertAnalyticsRange(from, to, maxDays = Infinity) {
+  const start = new Date(`${assertDate(from)}T00:00:00.000Z`).getTime();
+  const end = new Date(`${assertDate(to)}T00:00:00.000Z`).getTime();
+  if (end < start || end - start > maxDays * 24 * 60 * 60 * 1000) {
+    throw new Error('Invalid analytics date range');
+  }
+}
+
 function numericId(value, entity = 'task') {
   if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`Invalid ${entity} id`);
   const id = String(value);
@@ -108,6 +116,36 @@ function registerIpc(ipcMain, repo, options = {}) {
   ipcMain.handle('tasks:history', (_event, from, to) => {
     assertHistoryRange(from, to);
     return repo.listTaskHistory(from, to);
+  });
+
+  ipcMain.handle('analytics:bounds', () => repo.analyticsDateBounds());
+  ipcMain.handle('analytics:week-summary', (_event, from, to) => {
+    assertAnalyticsRange(from, to);
+    return repo.weekSummary(from, to);
+  });
+  ipcMain.handle('analytics:daily-totals', (_event, from, to) => {
+    assertAnalyticsRange(from, to);
+    return repo.dailyTotals(from, to);
+  });
+  ipcMain.handle('analytics:monthly-trend', (_event, from, to) => {
+    assertAnalyticsRange(from, to);
+    return repo.monthlyTrend(from, to);
+  });
+  ipcMain.handle('analytics:project-progress', (_event, from, to) => {
+    assertAnalyticsRange(from, to);
+    return repo.projectProgress(from, to);
+  });
+  ipcMain.handle('analytics:project-trend', (_event, from, to) => {
+    assertAnalyticsRange(from, to);
+    return repo.projectTrend(from, to);
+  });
+  ipcMain.handle('analytics:patterns', (_event, from, to) => {
+    assertAnalyticsRange(from, to);
+    return repo.workPatterns(from, to);
+  });
+  ipcMain.handle('analytics:tasks', (_event, from, to) => {
+    assertAnalyticsRange(from, to, 30);
+    return repo.analyticsTasks(from, to);
   });
 
   ipcMain.handle('projects:list', () => repo.listAllProjects());
@@ -206,4 +244,12 @@ function registerIpc(ipcMain, repo, options = {}) {
   });
 }
 
-module.exports = { registerIpc, toView, toProjectTask, assertDate, assertHistoryRange, validateTask };
+module.exports = {
+  registerIpc,
+  toView,
+  toProjectTask,
+  assertDate,
+  assertHistoryRange,
+  assertAnalyticsRange,
+  validateTask,
+};

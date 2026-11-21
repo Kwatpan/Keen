@@ -349,10 +349,38 @@ function createRepo(db) {
      FROM tasks WHERE task_date BETWEEN ? AND ? AND deleted_at IS NULL
      GROUP BY month ORDER BY month`
   );
+  const projectTrend = db.prepare(
+    `SELECT strftime('%Y-%m', t.task_date) AS month,
+            COALESCE(p.name, 'No project') AS project, p.color,
+            COUNT(*) AS tasks, SUM(t.status = 'done') AS done, SUM(t.actual_min) AS minutes
+     FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+     WHERE t.task_date BETWEEN ? AND ? AND t.deleted_at IS NULL
+     GROUP BY month, p.id ORDER BY month, minutes DESC`
+  );
+  const workPatterns = db.prepare(
+    `SELECT CAST(strftime('%w', task_date) AS INTEGER) AS weekday,
+            COUNT(*) AS tasks, SUM(status = 'done') AS done, SUM(actual_min) AS minutes,
+            SUM(COALESCE(estimate_min, 0)) AS estimated_minutes,
+            SUM(CASE WHEN estimate_min IS NOT NULL THEN actual_min ELSE 0 END) AS actual_estimated_minutes
+     FROM tasks WHERE task_date BETWEEN ? AND ? AND deleted_at IS NULL
+     GROUP BY weekday ORDER BY weekday`
+  );
+  const analyticsDateBounds = db.prepare(
+    `SELECT MIN(task_date) AS from_date, MAX(task_date) AS to_date
+     FROM tasks WHERE deleted_at IS NULL`
+  );
+  const analyticsTasks = db.prepare(
+    `SELECT t.id, t.title, t.task_date AS date, p.name AS project, t.status,
+            t.actual_min AS minutes, t.estimate_min AS estimated_minutes
+     FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+     WHERE t.task_date BETWEEN ? AND ? AND t.deleted_at IS NULL
+     ORDER BY t.task_date DESC, t.sort_order, t.id`
+  );
   const projectProgress = db.prepare(
     `SELECT p.id, p.name, COUNT(t.id) AS tasks, COALESCE(SUM(t.status = 'done'), 0) AS done,
             COALESCE(ROUND(AVG(t.progress)), 0) AS progress, COALESCE(SUM(t.actual_min), 0) AS minutes
      FROM projects p LEFT JOIN tasks t ON t.project_id = p.id AND t.deleted_at IS NULL
+       AND t.task_date BETWEEN ? AND ?
      WHERE p.archived = 0 GROUP BY p.id ORDER BY p.name COLLATE NOCASE`
   );
   const allProjectProgress = db.prepare(
@@ -407,7 +435,7 @@ function createRepo(db) {
     },
     copyUnfinishedTasks,
     reorderTasks,
-    listProjects: () => projectProgress.all(),
+    listProjects: () => projectProgress.all('0001-01-01', '9999-12-31'),
     listAllProjects: () => allProjectProgress.all(),
     getProject: (id) => selectProject.get(id),
     listProjectTasks: (id) => projectTasks.all(id),
@@ -446,6 +474,14 @@ function createRepo(db) {
     weekSummary: (from, to) => weekSummary.all(from, to),
     dailyTotals: (from, to) => dailyTotals.all(from, to),
     monthlyTrend: (from, to) => monthlyTrend.all(from, to),
+    projectProgress: (from, to) => projectProgress.all(from, to),
+    projectTrend: (from, to) => projectTrend.all(from, to),
+    workPatterns: (from, to) => workPatterns.all(from, to),
+    analyticsDateBounds: () => analyticsDateBounds.get(),
+    analyticsTasks: (from, to) => analyticsTasks.all(from, to).map((task) => ({
+      ...task,
+      id: String(task.id),
+    })),
   };
 }
 

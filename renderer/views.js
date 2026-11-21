@@ -281,7 +281,7 @@ function projectCard(project) {
       <span class="folder-art" aria-hidden="true"><span class="folder-tab"></span><span class="folder-face"><span class="folder-monogram">${escapeHtml(project.name.trim().slice(0, 1).toLocaleUpperCase())}</span></span></span>
       <span class="project-card-heading"><strong>${escapeHtml(project.name)}</strong>${archived ? '<span class="project-archived-label">Archived</span>' : ''}</span>
       <span class="project-card-stats"><span>${project.tasks} task${project.tasks === 1 ? '' : 's'}</span><span>${formatHours(project.minutes || 0)}</span></span>
-      <span class="project-progress" role="img" aria-label="${project.progress}% progress" data-progress="${Math.min(100, Math.max(0, project.progress))}"><span></span></span>
+      <span class="project-progress" role="img" aria-label="${project.progress}% progress"><span data-progress="${Math.min(100, Math.max(0, project.progress))}"></span></span>
       <span class="project-progress-label">${project.progress}% progress · ${project.done} done</span>
     </button>
     ${editing ? projectEditor(project) : `<div class="project-card-actions">
@@ -340,12 +340,232 @@ function renderProjects() {
   </section>`;
 }
 
-function renderComingSoon(view) {
-  const details = ['Your progress, at a glance', 'Activity, trends, and workload insights will appear here in the dashboard update.'];
-  return `<section class="panel coming-soon">
-    <span class="coming-soon-mark" aria-hidden="true">▦</span>
-    <h2>${details[0]}</h2><p>${details[1]}</p>
+function dashboardRangeLabel(period, from, to) {
+  const start = new Date(`${from}T12:00:00`);
+  const end = new Date(`${to}T12:00:00`);
+  if (period === 'all') return 'All available time';
+  return `${formatDate(start, { day: 'numeric', month: 'short', year: 'numeric' })} – ${formatDate(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+function dashboardControls(data) {
+  const periods = [
+    ['week', 'Week'],
+    ['month', 'Month'],
+    ['quarter', 'Quarter'],
+    ['year', 'Year'],
+    ['all', 'All time'],
+  ];
+  const firstYear = Number(data.bounds?.from_date?.slice(0, 4)) || state.dashboard.year;
+  const minYear = Math.max(firstYear, state.dashboard.year - 99);
+  const maxYear = Math.max(Number(data.bounds?.to_date?.slice(0, 4)) || state.dashboard.year, state.dashboard.year);
+  const years = [];
+  for (let year = minYear; year <= maxYear; year += 1) years.push(year);
+  if (firstYear < minYear) years.unshift(firstYear);
+  if (!years.includes(state.dashboard.year)) years.push(state.dashboard.year);
+  years.sort((a, b) => a - b);
+  return `<div class="dashboard-controls">
+    <label class="sr-only" for="dashboard-period">Overview range</label>
+    <select class="select-input" id="dashboard-period" data-dashboard-period data-focus-key="dashboard-period">
+      ${periods.map(([value, label]) => `<option value="${value}"${state.dashboard.period === value ? ' selected' : ''}>${label}</option>`).join('')}
+    </select>
+    <span class="dashboard-range-label">${escapeHtml(dashboardRangeLabel(data.period, data.from, data.to))}</span>
+    <label class="dashboard-year-label" for="dashboard-year">Activity year</label>
+    <select class="select-input" id="dashboard-year" data-dashboard-year data-focus-key="dashboard-year">
+      ${years.map((year) => `<option value="${year}"${year === state.dashboard.year ? ' selected' : ''}>${year}</option>`).join('')}
+    </select>
+  </div>`;
+}
+
+function dashboardCards(data) {
+  const completion = data.tasks ? Math.round((data.done / data.tasks) * 100) : 0;
+  const cards = [
+    [data.tasks.toLocaleString(), 'Active tasks'],
+    [`${completion}%`, 'Completion rate'],
+    [formatHours(data.minutes), 'Time logged'],
+    [data.projects.filter((project) => project.tasks).length.toLocaleString(), 'Active projects'],
+  ];
+  return `<div class="stats-grid dashboard-stats">${cards.map(([value, label]) => `<div class="stat-card"><strong class="stat-value">${escapeHtml(value)}</strong><span class="stat-label">${label}</span></div>`).join('')}</div>`;
+}
+
+function heatmapMarkup(data) {
+  const year = state.dashboard.year;
+  const totals = new Map(data.heatmap.map((day) => [day.day, day]));
+  const maxMinutes = Math.max(1, ...data.heatmap.map((day) => day.minutes));
+  const start = new Date(year, 0, 1);
+  const end = new Date(year, 11, 31);
+  const firstWeekday = (start.getDay() + 6) % 7;
+  const cells = Array.from({ length: firstWeekday }, () => '<span class="heatmap-cell heatmap-cell--empty" aria-hidden="true"></span>');
+  let firstCell = true;
+  for (let date = start; date <= end; date = addDays(date, 1)) {
+    const key = ymd(date);
+    const total = totals.get(key) || { tasks: 0, done: 0, minutes: 0 };
+    const level = total.minutes === 0 ? 0 : Math.min(4, Math.ceil((total.minutes / maxMinutes) * 4));
+    const label = `${formatDate(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}: ${total.tasks} task${total.tasks === 1 ? '' : 's'}, ${formatHours(total.minutes)} logged`;
+    cells.push(`<button class="heatmap-cell" type="button" tabindex="${firstCell ? '0' : '-1'}" data-action="drilldown" data-heat-date="${key}" data-from="${key}" data-to="${key}" data-drill-label="${escapeHtml(formatDate(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))}" data-level="${level}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"></button>`);
+    firstCell = false;
+  }
+  const weekdays = ['Mon', 'Wed', 'Fri'].map((day) => `<span>${day}</span>`).join('');
+  return `<section class="panel dashboard-panel">
+    <div class="dashboard-panel-heading"><div><h2 class="panel-title">Activity</h2><p class="dashboard-help">Daily time logged in ${year}. Select a day to see its tasks.</p></div></div>
+    <div class="heatmap-scroll" role="region" aria-label="Activity heatmap for ${year}">
+      <div class="heatmap-calendar">
+        <div class="heatmap-weekdays" aria-hidden="true">${weekdays}</div>
+        <div class="heatmap-grid" role="group" aria-label="Daily activity for ${year}">${cells.join('')}</div>
+      </div>
+    </div>
+    <div class="heatmap-legend" aria-hidden="true"><span>Less</span>${[0, 1, 2, 3, 4].map((level) => `<i data-level="${level}"></i>`).join('')}<span>More</span></div>
   </section>`;
+}
+
+function trendChart(data, metric, label) {
+  const chartWidth = 360;
+  const chartHeight = 160;
+  const left = 25;
+  const right = 350;
+  const top = 14;
+  const bottom = 122;
+  const values = data.trend.filter((row) => row.month.startsWith(`${state.dashboard.year - 1}-`) || row.month.startsWith(`${state.dashboard.year}-`));
+  const byMonth = new Map(values.map((row) => [row.month, row]));
+  const max = Math.max(1, ...values.map((row) => row[metric]));
+  const points = [];
+  for (const year of [state.dashboard.year - 1, state.dashboard.year]) {
+    const colorIndex = year === state.dashboard.year ? 1 : 0;
+    const chartValues = Array.from({ length: 12 }, (_, index) => {
+      const month = `${year}-${String(index + 1).padStart(2, '0')}`;
+      const row = byMonth.get(month) || { month, tasks: 0, minutes: 0 };
+      return { ...row, year, index };
+    });
+    const coords = chartValues.map((row) => ({
+      ...row,
+      x: left + (row.index * (right - left) / 11),
+      y: bottom - (row[metric] / max) * (bottom - top),
+    }));
+    const path = coords.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
+    points.push(`<path class="trend-line trend-line--${colorIndex}" d="${path}"></path>`);
+    points.push(coords.map((point) => {
+      const date = new Date(point.year, point.index, 1);
+      const monthLabel = formatDate(date, { month: 'long', year: 'numeric' });
+      const value = metric === 'minutes' ? formatHours(point.minutes) : `${point.tasks} tasks`;
+      const from = `${point.year}-${String(point.index + 1).padStart(2, '0')}-01`;
+      const to = ymd(new Date(point.year, point.index + 1, 0));
+      const aria = `${monthLabel}: ${value}. Select to show tasks.`;
+      return `<circle class="trend-point trend-point--${colorIndex}" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="4" tabindex="0" role="button" data-action="drilldown" data-from="${from}" data-to="${to}" data-drill-label="${escapeHtml(monthLabel)}" aria-label="${escapeHtml(aria)}"><title>${escapeHtml(aria)}</title></circle>`;
+    }).join(''));
+  }
+  const monthLabels = Array.from({ length: 12 }, (_, index) => {
+    const labelText = formatDate(new Date(2026, index, 1), { month: 'short' });
+    return `<text x="${(left + index * (right - left) / 11).toFixed(1)}" y="146" text-anchor="middle">${labelText}</text>`;
+  }).join('');
+  return `<section class="panel trend-panel">
+    <h3>${label}</h3>
+    <svg class="trend-chart" viewBox="0 0 ${chartWidth} ${chartHeight}" role="group" aria-label="${label} per month for ${state.dashboard.year - 1} and ${state.dashboard.year}. Select a point to show tasks.">
+      <line class="trend-axis" x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}"></line>
+      ${points.join('')}${monthLabels}
+    </svg>
+    <div class="trend-legend"><span class="trend-key trend-key--0">${state.dashboard.year - 1}</span><span class="trend-key trend-key--1">${state.dashboard.year}</span></div>
+  </section>`;
+}
+
+function projectBreakdown(data) {
+  const totals = new Map();
+  data.projectTrend.forEach((row) => {
+    const current = totals.get(row.project) || { minutes: 0, tasks: 0, color: row.color };
+    current.minutes += row.minutes;
+    current.tasks += row.tasks;
+    totals.set(row.project, current);
+  });
+  const featured = [...totals.entries()].sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 5);
+  const featuredNames = new Set(featured.map(([name]) => name));
+  const series = featured.map(([name], index) => ({
+    name,
+    index,
+  }));
+  if (totals.size > featured.length) series.push({ name: 'Other', index: 5 });
+  const months = [...new Set(data.projectTrend.map((row) => row.month))];
+  const rows = months.map((month) => {
+    const monthRows = data.projectTrend.filter((row) => row.month === month);
+    const monthDate = new Date(`${month}-01T12:00:00`);
+    const label = formatDate(monthDate, { month: 'long', year: 'numeric' });
+    const from = `${month}-01`;
+    const to = ymd(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0));
+    const minutes = monthRows.reduce((sum, row) => sum + row.minutes, 0);
+    const denominator = minutes || monthRows.reduce((sum, row) => sum + row.tasks, 0);
+    const segments = series.map((item, index) => {
+      const value = monthRows.filter((row) => item.name === 'Other'
+        ? !featuredNames.has(row.project)
+        : row.project === item.name)
+        .reduce((sum, row) => sum + (minutes ? row.minutes : row.tasks), 0);
+      if (!value) return '';
+      const width = denominator ? (value / denominator) * 100 : 0;
+      return `<span class="stacked-segment" data-series="${index}" data-width="${Math.round(width)}" title="${escapeHtml(item.name)}: ${minutes ? formatHours(value) : `${value} tasks`}" aria-hidden="true"></span>`;
+    }).join('');
+    return `<button class="stacked-month" type="button" data-action="drilldown" data-from="${from}" data-to="${to}" data-drill-label="${escapeHtml(label)}" aria-label="${escapeHtml(label)}: ${formatHours(minutes)} logged, ${monthRows.reduce((sum, row) => sum + row.tasks, 0)} tasks. Select to show tasks."><span class="stacked-month-label">${escapeHtml(formatDate(monthDate, { month: 'short', year: '2-digit' }))}</span><span class="stacked-track">${segments}</span></button>`;
+  }).join('');
+  const legend = series.map((item) => `<span class="project-legend-item"><i data-series="${item.index}"></i>${escapeHtml(item.name)}</span>`).join('');
+  return `<section class="panel dashboard-panel">
+    <div class="dashboard-panel-heading"><div><h2 class="panel-title">Projects over time</h2><p class="dashboard-help">Monthly time by project. Select a month to inspect tasks.</p></div></div>
+    ${months.length ? `<div class="project-legend">${legend}</div><div class="stacked-chart">${rows}</div>` : '<p class="dashboard-empty">No project activity in this range.</p>'}
+  </section>`;
+}
+
+function projectSummaryMarkup(data) {
+  const rows = data.summary.map((project) => `<div class="dashboard-summary-row"><span>${escapeHtml(project.project)}</span><span>${project.tasks} task${project.tasks === 1 ? '' : 's'} · ${project.done} done</span><strong>${formatHours(project.minutes)}</strong></div>`).join('');
+  const activeProjects = data.projects.filter((project) => project.tasks);
+  const progress = activeProjects.map((project) => {
+    const value = Math.min(100, Math.max(0, project.progress));
+    return `<article class="dashboard-project-card">
+      <div class="dashboard-project-heading"><strong>${escapeHtml(project.name)}</strong><span>${value}%</span></div>
+      <div class="project-progress dashboard-project-progress"><span data-progress="${value}"></span></div>
+      <p>${project.done}/${project.tasks} done · ${formatHours(project.minutes)}</p>
+    </article>`;
+  }).join('');
+  return `<section class="panel dashboard-panel">
+    <div class="dashboard-panel-heading"><div><h2 class="panel-title">Project progress</h2><p class="dashboard-help">Projects with activity in the selected range.</p></div></div>
+    ${progress ? `<div class="dashboard-project-grid">${progress}</div>` : '<p class="dashboard-empty">No active project work in this range.</p>'}
+    ${rows ? `<div class="dashboard-summary-list"><h3>Time by project</h3>${rows}</div>` : ''}
+  </section>`;
+}
+
+function dashboardPatterns(data) {
+  const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const busiest = [...data.patterns].sort((a, b) => b.tasks - a.tasks)[0];
+  const estimated = data.patterns.reduce((sum, row) => sum + row.estimated_minutes, 0);
+  const actual = data.patterns.reduce((sum, row) => sum + row.actual_estimated_minutes, 0);
+  const variance = estimated ? Math.round(((actual - estimated) / estimated) * 100) : null;
+  const varianceLabel = variance === null ? 'No estimates yet'
+    : `${variance > 0 ? '+' : ''}${variance}% vs estimate`;
+  return `<section class="dashboard-patterns" aria-label="Work patterns">
+    <div class="stat-card"><span class="stat-label">Busiest weekday</span><strong class="stat-value">${busiest ? weekdayNames[busiest.weekday] : '—'}</strong><span class="stat-label">${busiest?.tasks || 0} active tasks</span></div>
+    <div class="stat-card"><span class="stat-label">Estimate vs actual</span><strong class="stat-value">${estimated ? `${formatHours(actual)} / ${formatHours(estimated)}` : '—'}</strong><span class="stat-label">${varianceLabel}</span></div>
+  </section>`;
+}
+
+function dashboardDrilldown(drilldown) {
+  const tasks = drilldown.tasks.map((task) => {
+    const project = task.project ? ` · ${escapeHtml(task.project)}` : '';
+    const time = task.minutes ? ` · ${formatHours(task.minutes)}` : '';
+    return `<li><span class="drill-task-title">${escapeHtml(task.title)}</span><span class="drill-task-meta">${escapeHtml(formatDate(new Date(`${task.date}T12:00:00`), { weekday: 'short', day: 'numeric', month: 'short' }))}${project}${time}</span></li>`;
+  }).join('');
+  return `<section class="panel drilldown-panel" aria-live="polite">
+    <div class="dashboard-panel-heading"><div><h2 class="panel-title">${escapeHtml(drilldown.label)}</h2><p class="dashboard-help">${drilldown.tasks.length} active task${drilldown.tasks.length === 1 ? '' : 's'}</p></div><button class="button button-secondary" type="button" data-action="close-drilldown">Close</button></div>
+    ${tasks ? `<ul class="drill-task-list">${tasks}</ul>` : '<p class="dashboard-empty">No active tasks for this date.</p>'}
+  </section>`;
+}
+
+function renderDashboard() {
+  const data = state.dashboard.data;
+  if (state.dashboard.error) {
+    return `<section class="panel dashboard-empty" role="alert">${escapeHtml(state.dashboard.error)}</section>`;
+  }
+  if (!data) return '<section class="panel dashboard-empty" role="status">Loading your dashboard…</section>';
+  return `${dashboardControls(data)}
+    ${dashboardCards(data)}
+    ${heatmapMarkup(data)}
+    <div class="trend-grid">${trendChart(data, 'minutes', 'Hours logged')}${trendChart(data, 'tasks', 'Tasks logged')}</div>
+    ${projectBreakdown(data)}
+    ${projectSummaryMarkup(data)}
+    ${dashboardPatterns(data)}
+    ${state.dashboard.drilldown ? dashboardDrilldown(state.dashboard.drilldown) : ''}`;
 }
 
 export function renderPage() {
@@ -353,13 +573,14 @@ export function renderPage() {
   const title = view === 'dashboard' ? 'Stats' : viewTitles[view];
   const subtitle = view === 'today' || view === 'week'
     ? 'A calm place to plan your work.'
+    : view === 'dashboard' ? 'Your work, across seasons and years.'
     : view === 'settings' ? 'Make Keen feel right for you.' : '';
   let content = '';
   if (view === 'today') content = renderToday();
   else if (view === 'week') content = renderWeek();
   else if (view === 'projects') content = renderProjects();
+  else if (view === 'dashboard') content = renderDashboard();
   else if (view === 'settings') content = renderSettings();
-  else content = renderComingSoon(view);
 
   return { title, subtitle, content, view };
 }
