@@ -10,15 +10,12 @@
 }
 
 .brand-mark {
-  display: grid;
+  display: block;
   width: 38px;
   height: 38px;
-  place-items: center;
+  flex: none;
   border-radius: 12px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 18px;
-  font-weight: 750;
+  object-fit: cover;
 }
 
 .sidebar .nav-item,

@@ -23,17 +23,23 @@
       "preload.js",
       "renderer/**/*",
       "storage/**/*",
+      "keen-icon/windows/icon.ico",
+      "keen-icon/windows/icon.png",
       "!storage/seed-dashboard.js"
     ],
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false
+      "icon": "keen-icon/windows/icon.ico",
+      "signAndEditExecutable": true,
+      "signExecutable": false
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "keen-icon/windows/icon.ico",
+      "uninstallerIcon": "keen-icon/windows/icon.ico"
     }
   },
   "dependencies": {
