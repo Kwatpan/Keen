@@ -239,6 +239,28 @@ async function run() {
     assert.throws(() => handlers['tasks:reorder'](null, '2026-11-04', [order[0]]), /does not match/);
     assert.throws(() => handlers['tasks:reorder'](null, '2026-11-04', [order[0], order[0]]), /duplicate/);
 
+    const movingTasks = [
+      ['tmove11', 'Move first', '2026-11-20'],
+      ['tmove12', 'Move selected', '2026-11-20'],
+      ['tmove13', 'Move last', '2026-11-20'],
+      ['tmove14', 'Destination first', '2026-11-21'],
+      ['tmove15', 'Destination last', '2026-11-21'],
+    ].map(([id, title, date]) => handlers['tasks:save'](null, { id, title, date }));
+    const selectedMove = movingTasks[1];
+    const moved = handlers['tasks:move'](null, selectedMove.id, '2026-11-21');
+    assert.strictEqual(moved.id, selectedMove.id);
+    assert.strictEqual(moved.date, '2026-11-21');
+    assert.deepStrictEqual(
+      repo.listTasksByDate('2026-11-20').map((task) => [task.title, task.sort_order]),
+      [['Move first', 0], ['Move last', 1]]
+    );
+    assert.deepStrictEqual(
+      repo.listTasksByDate('2026-11-21').map((task) => [task.title, task.sort_order]),
+      [['Destination first', 0], ['Destination last', 1], ['Move selected', 2]]
+    );
+    assert.throws(() => handlers['tasks:move'](null, 'invalid', '2026-11-21'), /id/);
+    assert.throws(() => handlers['tasks:move'](null, selectedMove.id, '2026-02-30'), /date/);
+
     const recurring = handlers['tasks:save'](null, {
       id: 'trepeat1', date: '2026-11-06', title: 'Weekday task', tag: 'Gamma',
       mins: '1.5h', status: 'todo', recurrence: 'weekdays',
@@ -257,6 +279,14 @@ async function run() {
     const updatedMonday = handlers['tasks:load']()[mondayTask.id];
     handlers['tasks:save'](null, { ...updatedMonday, status: 'done' });
     assert.ok(repo.listTasksByDate('2026-11-16').some((task) => task.title === 'Weekday task' && task.recurrence === 'weekly'));
+    const historyBeforeMove = repo.listTaskHistory('2000-01-01', '2099-12-31').length;
+    assert.throws(() => handlers['tasks:move'](null, mondayTask.id, '2026-11-16'), /already has a task/);
+    const movedOccurrence = handlers['tasks:move'](null, mondayTask.id, '2026-11-17');
+    assert.strictEqual(movedOccurrence.id, String(mondayTask.id));
+    assert.strictEqual(movedOccurrence.date, '2026-11-17');
+    assert.ok(repo.listTasksByDate('2026-11-16').some((task) => task.title === 'Weekday task'));
+    assert.ok(!repo.listTasksByDate('2026-11-09').some((task) => task.id === mondayTask.id));
+    assert.strictEqual(repo.listTaskHistory('2000-01-01', '2099-12-31').length, historyBeforeMove);
 
     const removed = handlers['tasks:remove'](null, added.id);
     assert.strictEqual(removed.id, added.id);

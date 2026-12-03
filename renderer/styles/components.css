@@ -586,6 +586,39 @@ h1 {
   gap: 2px;
 }
 
+.task-menu-move {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.task-menu-date {
+  display: grid;
+  gap: 4px;
+  padding: 5px 9px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.task-menu-date .text-input {
+  min-height: 34px;
+  padding: 5px 7px;
+  font: inherit;
+}
+
+.task-menu-note,
+.task-edit-note {
+  margin: 3px 9px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.task-edit-note--wide {
+  grid-column: 1 / -1;
+}
+
 .time-entry-note {
   margin: 8px 0 0;
   color: var(--muted);

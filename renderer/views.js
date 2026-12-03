@@ -63,6 +63,7 @@ function taskMarkup(task, index, tasks, filtered) {
         <option value="weekly"${task.recurrence === 'weekly' ? ' selected' : ''}>Every week</option>
       </select>
       </label>
+      ${task.recurrence ? '<p class="task-edit-note task-edit-note--wide">Other changes apply to this occurrence. Changing Repeat updates the series cadence.</p>' : ''}
       <div class="edit-actions"><button class="button" type="submit">Save changes</button><button class="button button-secondary" type="button" data-action="cancel-edit">Cancel</button></div>
     </form>`
     : `<div class="task-title-row"><span class="task-title">${escapeHtml(task.title)}</span></div>
@@ -80,8 +81,17 @@ function taskMarkup(task, index, tasks, filtered) {
           <span class="task-menu-label" aria-hidden="true">Change status</span>
           ${[['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done'], ['blocked', 'Blocked']].map(([value, label]) => `<button class="task-menu-item" type="button" role="menuitemradio" aria-checked="${status === value}" data-menu-item data-action="set-status" data-status="${value}">${label}${status === value ? ' · Current' : ''}</button>`).join('')}
         </div>
-        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move" data-direction="-1" aria-label="Move ${escapeHtml(task.title)} up"${index === 0 ? ' disabled' : ''}${moveDisabled}>Move up</button>
-        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move" data-direction="1" aria-label="Move ${escapeHtml(task.title)} down"${index === tasks.length - 1 ? ' disabled' : ''}${moveDisabled}>Move down</button>
+        <div class="task-menu-move" role="group" aria-label="${task.recurrence ? 'Move this occurrence' : 'Move task'}">
+          <span class="task-menu-label">${task.recurrence ? 'Move this occurrence' : 'Move task'}</span>
+          <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move-to-today">Today</button>
+          <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move-to-tomorrow">Tomorrow</button>
+          <label class="task-menu-date">Choose date
+            <input class="text-input" type="date" data-action="move-to-date" aria-label="Move task to a date">
+          </label>
+          ${task.recurrence ? '<p class="task-menu-note">Only this occurrence will move.</p>' : ''}
+        </div>
+        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move" data-direction="-1" aria-label="Reorder ${escapeHtml(task.title)} up"${index === 0 ? ' disabled' : ''}${moveDisabled}>Reorder up</button>
+        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move" data-direction="1" aria-label="Reorder ${escapeHtml(task.title)} down"${index === tasks.length - 1 ? ' disabled' : ''}${moveDisabled}>Reorder down</button>
         <button class="task-menu-item task-menu-item--danger" type="button" role="menuitem" data-menu-item data-action="delete">Delete task</button>
       </div>
     </div>

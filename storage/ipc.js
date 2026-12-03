@@ -228,6 +228,12 @@ function registerIpc(ipcMain, repo, options = {}) {
     return repo.reorderTasks(date, parsedIds.map(String)).map(toView);
   });
 
+  ipcMain.handle('tasks:move', (_event, id, date) => {
+    const taskId = numericId(id);
+    const targetDate = assertDate(date);
+    return toView(repo.moveTask(taskId, targetDate));
+  });
+
   ipcMain.handle('tasks:copy-unfinished', (_event, date) => {
     const targetDate = assertDate(date);
     return repo.copyUnfinishedTasks(previousDate(targetDate), targetDate).map(toView);

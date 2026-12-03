@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('ttm', {
   removeTask: (id) => ipcRenderer.invoke('tasks:remove', id),
   undoTask: (id) => ipcRenderer.invoke('tasks:undo', id),
   reorderTasks: (date, ids) => ipcRenderer.invoke('tasks:reorder', date, ids),
+  moveTask: (id, date) => ipcRenderer.invoke('tasks:move', id, date),
   copyUnfinished: (date) => ipcRenderer.invoke('tasks:copy-unfinished', date),
   saveSummary: (text) => ipcRenderer.invoke('summary:save', text)
 });

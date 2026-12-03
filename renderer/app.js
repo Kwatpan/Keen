@@ -337,6 +337,21 @@ async function saveTask(task) {
   }
 }
 
+async function moveTaskToDate(task, date) {
+  try {
+    await window.ttm.moveTask(String(task.id), date);
+    await refreshTasks();
+    render();
+    const label = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
+      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+    });
+    setMessage(`Moved to ${label}.`);
+  } catch (error) {
+    console.error('Could not move task:', error);
+    setMessage(error.message || 'Could not move the task.', true);
+  }
+}
+
 function hideToast() {
   window.clearTimeout(toastTimer);
   toastElement.hidden = true;
@@ -559,6 +574,13 @@ document.addEventListener('click', (event) => {
     }
     return;
   }
+  if (action === 'move-to-today' || action === 'move-to-tomorrow') {
+    const task = state.tasks[actionButton.closest('.task-card')?.dataset.id];
+    if (!task) return;
+    const offset = action === 'move-to-tomorrow' ? 1 : 0;
+    void moveTaskToDate(task, ymd(addDays(new Date(), offset)));
+    return;
+  }
   if (action === 'open-project') {
     void openProject(Number(actionButton.dataset.projectId));
     return;
@@ -671,6 +693,11 @@ viewElement.addEventListener('input', (event) => {
 });
 
 viewElement.addEventListener('change', (event) => {
+  if (event.target.matches('[data-action="move-to-date"]')) {
+    const task = state.tasks[event.target.closest('.task-card')?.dataset.id];
+    if (task && event.target.value) void moveTaskToDate(task, event.target.value);
+    return;
+  }
   if (event.target.matches('[data-dashboard-period]')) {
     state.dashboard.period = event.target.value;
     state.dashboard.data = null;
@@ -831,7 +858,8 @@ viewElement.addEventListener('dragend', () => {
 
 viewElement.addEventListener('keydown', (event) => {
   const taskMenu = event.target.closest?.('.task-overflow-menu');
-  if (taskMenu && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+  const dateControl = event.target.matches?.('input, select, textarea');
+  if (taskMenu && !dateControl && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
     event.preventDefault();
     event.stopPropagation();
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') return;

@@ -294,6 +294,13 @@ function createRepo(db) {
   const setSortOrder = db.prepare(
     'UPDATE tasks SET sort_order = ?, updated_at = datetime(\'now\') WHERE id = ? AND task_date = ? AND deleted_at IS NULL'
   );
+  const recurringTaskOnDate = db.prepare(
+    'SELECT 1 FROM tasks WHERE recurrence_id = ? AND task_date = ? AND id != ?'
+  );
+  const setTaskDateAndOrder = db.prepare(
+    `UPDATE tasks SET task_date = ?, sort_order = ?, updated_at = datetime('now')
+     WHERE id = ? AND deleted_at IS NULL`
+  );
   const taskHistory = db.prepare(
     `SELECT id, task_id, event_type, title, project, task_date, status, minutes, occurred_at, event_date
      FROM task_events WHERE event_date BETWEEN ? AND ?
@@ -326,6 +333,25 @@ function createRepo(db) {
       }
       ids.forEach((id, index) => setSortOrder.run(index, Number(id), date));
       return listTasksByDate.all(date);
+    })();
+  }
+
+  function moveTask(id, date) {
+    return db.transaction(() => {
+      const task = getTask(id);
+      if (!task || task.deleted_at) throw new Error('Task not found');
+      if (task.task_date === date) return task;
+      if (task.recurrence_id && recurringTaskOnDate.get(task.recurrence_id, date, id)) {
+        throw new Error('This recurring series already has a task on that date');
+      }
+      const maxOrder = db.prepare(
+        'SELECT COALESCE(MAX(sort_order), -1) AS value FROM tasks WHERE task_date = ? AND deleted_at IS NULL'
+      ).get(date).value;
+      setTaskDateAndOrder.run(date, maxOrder + 1, id);
+      for (const day of [task.task_date, date]) {
+        selectIdsByDate.all(day).forEach((row, index) => setSortOrder.run(index, row.id, day));
+      }
+      return getTask(id);
     })();
   }
 
@@ -436,6 +462,7 @@ function createRepo(db) {
     },
     copyUnfinishedTasks,
     reorderTasks,
+    moveTask,
     listProjects: () => projectProgress.all('0001-01-01', '9999-12-31'),
     listAllProjects: () => allProjectProgress.all(),
     getProject: (id) => selectProject.get(id),
