@@ -627,6 +627,12 @@ document.addEventListener('click', (event) => {
     void saveSummary();
     return;
   }
+  if (action === 'retry-dashboard') {
+    state.dashboard.error = null;
+    render();
+    void refreshDashboard();
+    return;
+  }
   if (action === 'copy-yesterday') {
     void copyYesterday();
     return;
@@ -894,7 +900,7 @@ viewElement.addEventListener('keydown', (event) => {
   const chartPoint = event.target.closest?.('.trend-point[data-action="drilldown"]');
   if (chartPoint && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
-    chartPoint.click();
+    chartPoint.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }
 });
 

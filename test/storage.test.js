@@ -20,6 +20,8 @@ async function run() {
   try {
     assert.strictEqual(MIGRATIONS.length, 3);
     assert.strictEqual(db.pragma('user_version', { simple: true }), 3);
+    assert.deepStrictEqual(repo.analyticsDateBounds(), { from_date: null, to_date: null });
+    assert.deepStrictEqual(repo.dailyTotals('2026-01-01', '2026-12-31'), []);
     const oldDb = new Database(path.join(upgradeDir, 'tracker.db'));
     oldDb.exec(MIGRATIONS[0]);
     oldDb.prepare('INSERT INTO tasks (title, task_date, created_at) VALUES (?, ?, ?)').run(

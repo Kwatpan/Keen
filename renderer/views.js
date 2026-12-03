@@ -394,13 +394,14 @@ function dashboardControls(data) {
   if (firstYear < minYear) years.unshift(firstYear);
   if (!years.includes(state.dashboard.year)) years.push(state.dashboard.year);
   years.sort((a, b) => a - b);
+  const periodLabel = periods.find(([value]) => value === data.period)?.[1] || 'Overview';
   return `<div class="dashboard-controls">
     <label class="sr-only" for="dashboard-period">Overview range</label>
     <select class="select-input" id="dashboard-period" data-dashboard-period data-focus-key="dashboard-period">
       ${periods.map(([value, label]) => `<option value="${value}"${state.dashboard.period === value ? ' selected' : ''}>${label}</option>`).join('')}
     </select>
-    <span class="dashboard-range-label">${escapeHtml(dashboardRangeLabel(data.period, data.from, data.to))}</span>
-    <label class="dashboard-year-label" for="dashboard-year">Activity year</label>
+    <span class="dashboard-range-label">Overview: ${escapeHtml(periodLabel)} · ${escapeHtml(dashboardRangeLabel(data.period, data.from, data.to))}</span>
+    <label class="dashboard-year-label" for="dashboard-year">Heatmap and trend year</label>
     <select class="select-input" id="dashboard-year" data-dashboard-year data-focus-key="dashboard-year">
       ${years.map((year) => `<option value="${year}"${year === state.dashboard.year ? ' selected' : ''}>${year}</option>`).join('')}
     </select>
@@ -409,13 +410,14 @@ function dashboardControls(data) {
 
 function dashboardCards(data) {
   const completion = data.tasks ? Math.round((data.done / data.tasks) * 100) : 0;
+  const open = data.tasks - data.done;
   const cards = [
-    [data.tasks.toLocaleString(), 'Active tasks'],
-    [`${completion}%`, 'Completion rate'],
-    [formatHours(data.minutes), 'Time logged'],
-    [data.projects.filter((project) => project.tasks).length.toLocaleString(), 'Active projects'],
+    [data.tasks.toLocaleString(), 'Tasks in range', `${open} open · ${data.done} completed`],
+    [`${completion}%`, 'Completion rate', ''],
+    [formatHours(data.minutes), 'Time logged', ''],
+    [data.projects.filter((project) => project.tasks).length.toLocaleString(), 'Active projects', ''],
   ];
-  return `<div class="stats-grid dashboard-stats">${cards.map(([value, label]) => `<div class="stat-card"><strong class="stat-value">${escapeHtml(value)}</strong><span class="stat-label">${label}</span></div>`).join('')}</div>`;
+  return `<div class="stats-grid dashboard-stats">${cards.map(([value, label, detail]) => `<div class="stat-card"><strong class="stat-value">${escapeHtml(value)}</strong><span class="stat-label">${label}</span>${detail ? `<span class="stat-detail">${escapeHtml(detail)}</span>` : ''}</div>`).join('')}</div>`;
 }
 
 function heatmapMarkup(data) {
@@ -451,29 +453,51 @@ function heatmapMarkup(data) {
 function trendChart(data, metric, label) {
   const chartWidth = 360;
   const chartHeight = 160;
-  const left = 25;
+  const left = 55;
   const right = 350;
   const top = 14;
   const bottom = 122;
   const values = data.trend.filter((row) => row.month.startsWith(`${state.dashboard.year - 1}-`) || row.month.startsWith(`${state.dashboard.year}-`));
   const byMonth = new Map(values.map((row) => [row.month, row]));
-  const max = Math.max(1, ...values.map((row) => row[metric]));
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth();
+  const observedValues = values.filter((row) => {
+    const [year, month] = row.month.split('-').map(Number);
+    return year < currentYear || (year === currentYear && month - 1 <= currentMonth);
+  });
+  const max = Math.max(1, ...observedValues.map((row) => row[metric]));
   const points = [];
   for (const year of [state.dashboard.year - 1, state.dashboard.year]) {
     const colorIndex = year === state.dashboard.year ? 1 : 0;
     const chartValues = Array.from({ length: 12 }, (_, index) => {
       const month = `${year}-${String(index + 1).padStart(2, '0')}`;
-      const row = byMonth.get(month) || { month, tasks: 0, minutes: 0 };
-      return { ...row, year, index };
+      const row = byMonth.get(month);
+      const future = year > currentYear || (year === currentYear && index > currentMonth);
+      return row && !future ? { ...row, year, index } : null;
     });
-    const coords = chartValues.map((row) => ({
+    const coords = chartValues.map((row) => row && ({
       ...row,
       x: left + (row.index * (right - left) / 11),
       y: bottom - (row[metric] / max) * (bottom - top),
     }));
-    const path = coords.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
-    points.push(`<path class="trend-line trend-line--${colorIndex}" d="${path}"></path>`);
-    points.push(coords.map((point) => {
+    const segments = [];
+    let segment = [];
+    for (const point of coords) {
+      if (point) segment.push(point);
+      else if (segment.length > 1) {
+        segments.push(segment);
+        segment = [];
+      } else segment = [];
+    }
+    if (segment.length > 1) segments.push(segment);
+    points.push(segments.map((items) => {
+      const path = items.map((point, index) =>
+        `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`
+      ).join(' ');
+      return `<path class="trend-line trend-line--${colorIndex}" d="${path}"></path>`;
+    }).join(''));
+    points.push(coords.filter(Boolean).map((point) => {
       const date = new Date(point.year, point.index, 1);
       const monthLabel = formatDate(date, { month: 'long', year: 'numeric' });
       const value = metric === 'minutes' ? formatHours(point.minutes) : `${point.tasks} tasks`;
@@ -483,15 +507,21 @@ function trendChart(data, metric, label) {
       return `<circle class="trend-point trend-point--${colorIndex}" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="4" tabindex="0" role="button" data-action="drilldown" data-from="${from}" data-to="${to}" data-drill-label="${escapeHtml(monthLabel)}" aria-label="${escapeHtml(aria)}"><title>${escapeHtml(aria)}</title></circle>`;
     }).join(''));
   }
+  const axis = (max >= 2 ? [1, 0.5, 0] : [1, 0]).map((fraction) => {
+    const y = bottom - fraction * (bottom - top);
+    const value = Math.round(max * fraction);
+    const tickLabel = metric === 'minutes' ? formatHours(value) : String(value);
+    return `<g><line class="trend-axis trend-gridline" x1="${left}" y1="${y.toFixed(1)}" x2="${right}" y2="${y.toFixed(1)}"></line><text x="${left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${escapeHtml(tickLabel)}</text></g>`;
+  }).join('');
   const monthLabels = Array.from({ length: 12 }, (_, index) => {
     const labelText = formatDate(new Date(2026, index, 1), { month: 'short' });
     return `<text x="${(left + index * (right - left) / 11).toFixed(1)}" y="146" text-anchor="middle">${labelText}</text>`;
   }).join('');
   return `<section class="panel trend-panel">
     <h3>${label}</h3>
-    <svg class="trend-chart" viewBox="0 0 ${chartWidth} ${chartHeight}" role="group" aria-label="${label} per month for ${state.dashboard.year - 1} and ${state.dashboard.year}. Select a point to show tasks.">
-      <line class="trend-axis" x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}"></line>
-      ${points.join('')}${monthLabels}
+    <svg class="trend-chart" viewBox="0 0 ${chartWidth} ${chartHeight}" role="group" aria-label="${label} per month for ${state.dashboard.year - 1} and ${state.dashboard.year}. The value axis uses ${metric === 'minutes' ? 'hours and minutes' : 'tasks'}. Months with no recorded tasks or after the current month are gaps. Select a point to show tasks.">
+      <text class="trend-axis-title" x="0" y="10">${metric === 'minutes' ? 'Time' : 'Tasks'}</text>
+      ${axis}${points.join('')}${monthLabels}
     </svg>
     <div class="trend-legend"><span class="trend-key trend-key--0">${state.dashboard.year - 1}</span><span class="trend-key trend-key--1">${state.dashboard.year}</span></div>
   </section>`;
@@ -581,17 +611,20 @@ function dashboardDrilldown(drilldown) {
     return `<li><span class="drill-task-title">${escapeHtml(task.title)}</span><span class="drill-task-meta">${escapeHtml(formatDate(new Date(`${task.date}T12:00:00`), { weekday: 'short', day: 'numeric', month: 'short' }))}${project}${time}</span></li>`;
   }).join('');
   return `<section class="panel drilldown-panel" aria-live="polite">
-    <div class="dashboard-panel-heading"><div><h2 class="panel-title">${escapeHtml(drilldown.label)}</h2><p class="dashboard-help">${drilldown.tasks.length} active task${drilldown.tasks.length === 1 ? '' : 's'}</p></div><button class="button button-secondary" type="button" data-action="close-drilldown">Close</button></div>
-    ${tasks ? `<ul class="drill-task-list">${tasks}</ul>` : '<p class="dashboard-empty">No active tasks for this date.</p>'}
+    <div class="dashboard-panel-heading"><div><h2 class="panel-title">${escapeHtml(drilldown.label)}</h2><p class="dashboard-help">${drilldown.tasks.length} task${drilldown.tasks.length === 1 ? '' : 's'} in range</p></div><button class="button button-secondary" type="button" data-action="close-drilldown">Close</button></div>
+    ${tasks ? `<ul class="drill-task-list">${tasks}</ul>` : '<p class="dashboard-empty">No tasks for this date.</p>'}
   </section>`;
 }
 
 function renderDashboard() {
   const data = state.dashboard.data;
   if (state.dashboard.error) {
-    return `<section class="panel dashboard-empty" role="alert">${escapeHtml(state.dashboard.error)}</section>`;
+    return `<section class="panel dashboard-empty dashboard-error" role="alert"><p>${escapeHtml(state.dashboard.error)}</p><button class="button button-secondary" type="button" data-action="retry-dashboard">Retry</button></section>`;
   }
   if (!data) return '<section class="panel dashboard-empty" role="status">Loading your dashboard…</section>';
+  if (!data.bounds?.from_date) {
+    return `${dashboardControls(data)}<section class="panel dashboard-empty" role="status">Add your first tasks to see stats.</section>`;
+  }
   return `${dashboardControls(data)}
     ${dashboardCards(data)}
     ${heatmapMarkup(data)}
@@ -604,7 +637,7 @@ function renderDashboard() {
 
 export function renderPage() {
   const view = viewTitles[state.activeView] ? state.activeView : 'today';
-  const title = view === 'dashboard' ? 'Stats' : viewTitles[view];
+  const title = viewTitles[view];
   const subtitle = view === 'today' || view === 'week'
     ? 'A calm place to plan your work.'
     : view === 'dashboard' ? 'Your work, across seasons and years.'

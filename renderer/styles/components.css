@@ -1680,6 +1680,23 @@ h1 {
   font-size: 12px;
 }
 
+.dashboard-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dashboard-error p {
+  margin: 0;
+}
+
+.stat-detail {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .dashboard-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -1811,6 +1828,15 @@ button.heatmap-cell {
 .trend-axis {
   stroke: var(--border);
   stroke-width: 1;
+}
+
+.trend-gridline {
+  opacity: .8;
+}
+
+.trend-axis-title {
+  font-size: 9px;
+  font-weight: 600;
 }
 
 .trend-line {
