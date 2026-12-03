@@ -31,6 +31,8 @@ export const state = {
   editingProjectId: null,
   showArchivedProjects: false,
   selectedProjectTaskId: null,
+  editingProjectTaskId: null,
+  selectedHistoryId: null,
   filters: { query: '', project: '', status: '' },
   editingTaskId: null,
   justAddedTaskId: '',

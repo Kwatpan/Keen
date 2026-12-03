@@ -29,6 +29,63 @@ function setMessage(message, isError = false) {
   syncElement.classList.toggle('is-error', isError);
 }
 
+function projectTaskEditMarkup(task) {
+  const statuses = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']];
+  return `<form class="task-edit-form detail-edit-form" data-project-task-edit="${escapeHtml(task.id)}">
+    <label class="task-edit-field task-edit-field--wide">Task title
+      <input class="text-input" name="title" value="${escapeHtml(task.title)}" maxlength="500" required>
+    </label>
+    <label class="task-edit-field task-edit-field--wide">Project
+      <input class="text-input" name="tag" value="${escapeHtml(task.tag)}" maxlength="120">
+    </label>
+    <label class="task-edit-field">Estimate
+      <input class="text-input" name="estimateMins" value="${escapeHtml(task.estimateMins ? formatHours(task.estimateMins) : '')}" placeholder="e.g. 1h30">
+    </label>
+    <label class="task-edit-field">Time spent (manual)
+      <input class="text-input" name="mins" value="${escapeHtml(task.mins ? formatHours(task.mins) : '')}" placeholder="e.g. 45m">
+    </label>
+    <label class="task-edit-field task-edit-field--wide">Status
+      <select class="select-input" name="status">${statuses.map(([value, label]) => `<option value="${value}"${task.status === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
+    </label>
+    ${task.recurrence ? '<p class="task-edit-note task-edit-note--wide">Edits apply to this occurrence only.</p>' : ''}
+    <div class="edit-actions"><button class="button" type="submit">Save changes</button><button class="button button-secondary" type="button" data-action="cancel-project-task-edit">Cancel</button></div>
+  </form>`;
+}
+
+function projectTaskDetailMarkup(task) {
+  const statuses = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']];
+  const status = statuses.find(([value]) => value === task.status)?.[1] || 'To do';
+  const date = formatDate(new Date(`${task.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (state.editingProjectTaskId === task.id) return projectTaskEditMarkup(task);
+  return `<div class="detail-task">
+    <span class="status-chip status-chip--${['todo', 'doing', 'done', 'blocked'].includes(task.status) ? task.status : 'todo'}"><span class="status-dot" aria-hidden="true"></span>${status}</span>
+    <h3>${escapeHtml(task.title)}</h3>
+    <div class="detail-actions">
+      <button class="button" type="button" data-action="edit-project-task">Edit</button>
+      <button class="button button-secondary" type="button" data-action="complete-project-task">${task.status === 'done' ? 'Reopen' : 'Complete'}</button>
+      <label class="detail-status-control">Change status
+        <select class="select-input" data-action="project-task-status" aria-label="Change task status">
+          ${statuses.map(([value, label]) => `<option value="${value}"${task.status === value ? ' selected' : ''}>${label}</option>`).join('')}
+        </select>
+      </label>
+      <button class="button button-secondary detail-open-day" type="button" data-action="open-task-day">Open on its day</button>
+    </div>
+    <dl>
+      <div><dt>Project</dt><dd>${escapeHtml(task.tag || 'No project')}</dd></div>
+      <div><dt>Date</dt><dd>${escapeHtml(date)}</dd></div>
+      <div><dt>Estimate</dt><dd>${task.estimateMins ? formatHours(task.estimateMins) : 'Not set'}</dd></div>
+      <div><dt>Time spent (manual)</dt><dd>${formatHours(task.mins || 0)}</dd></div>
+    </dl>
+    <div class="detail-move-controls" role="group" aria-label="${task.recurrence ? 'Move this occurrence' : 'Move task'}">
+      <span>${task.recurrence ? 'Move this occurrence' : 'Move task'}</span>
+      <div><button class="button button-secondary" type="button" data-action="move-project-task-today">Today</button><button class="button button-secondary" type="button" data-action="move-project-task-tomorrow">Tomorrow</button></div>
+      <label>Choose date<input class="text-input" type="date" data-action="move-project-task-date" aria-label="Move task to a date"></label>
+      ${task.recurrence ? '<small>Only this occurrence will move.</small>' : ''}
+    </div>
+    ${task.notes ? `<section class="detail-notes"><h4>Notes</h4><p>${escapeHtml(task.notes)}</p></section>` : ''}
+  </div>`;
+}
+
 function render() {
   const activeElement = document.activeElement;
   const focusKey = activeElement?.dataset.focusKey;
@@ -54,17 +111,7 @@ function render() {
   shellElement.classList.toggle('has-detail', Boolean(detailTask));
   detailPanel.hidden = !detailTask;
   detailPanel.innerHTML = detailTask ? `<div class="detail-heading"><h2>Task details</h2><button class="icon-button" type="button" data-action="close-task-detail" aria-label="Close task details">×</button></div>
-    <div class="detail-task">
-      <span class="status-chip status-chip--${['todo', 'doing', 'done', 'blocked'].includes(detailTask.status) ? detailTask.status : 'todo'}"><span class="status-dot" aria-hidden="true"></span>${detailTask.status === 'doing' ? 'In progress' : detailTask.status === 'todo' ? 'To do' : detailTask.status === 'done' ? 'Done' : 'Blocked'}</span>
-      <h3>${escapeHtml(detailTask.title)}</h3>
-      <dl>
-        <div><dt>Project</dt><dd>${escapeHtml(detailTask.tag || 'No project')}</dd></div>
-        <div><dt>Date</dt><dd>${escapeHtml(formatDate(new Date(`${detailTask.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</dd></div>
-        <div><dt>Estimate</dt><dd>${detailTask.estimateMins ? formatHours(detailTask.estimateMins) : 'Not set'}</dd></div>
-        <div><dt>Time spent (manual)</dt><dd>${formatHours(detailTask.mins || 0)}</dd></div>
-      </dl>
-      ${detailTask.notes ? `<section class="detail-notes"><h4>Notes</h4><p>${escapeHtml(detailTask.notes)}</p></section>` : ''}
-    </div>` : '';
+    ${projectTaskDetailMarkup(detailTask)}` : '';
   document.querySelectorAll('[data-view]').forEach((button) => {
     const active = button.dataset.view === page.view
       || (button.classList.contains('bottom-nav-item') && page.view === 'week' && button.dataset.view === 'today');
@@ -126,6 +173,15 @@ async function refreshTasks() {
   state.projects = [...new Set(projects || [])].sort((a, b) => a.localeCompare(b));
   state.projectFolders = folders || [];
   if (ymd(monday(state.currentDate)) === weekStartKey) state.weekHistory = history || [];
+}
+
+async function refreshSelectedProjectTasks() {
+  if (state.selectedProjectId === null) return;
+  state.projectTasks = await window.ttm.listProjectTasks(String(state.selectedProjectId));
+  if (!state.projectTasks.some((task) => task.id === state.selectedProjectTaskId)) {
+    state.selectedProjectTaskId = null;
+    state.editingProjectTaskId = null;
+  }
 }
 
 async function refreshWeekHistory() {
@@ -235,6 +291,7 @@ async function openProject(id) {
     if (!project) throw new Error('Project not found');
     state.selectedProjectId = id;
     state.selectedProjectTaskId = null;
+    state.editingProjectTaskId = null;
     state.editingProjectId = null;
     state.projectTasks = await window.ttm.listProjectTasks(String(id));
     render();
@@ -259,6 +316,7 @@ async function closeProject() {
   const previousProjectId = state.selectedProjectId;
   state.selectedProjectId = null;
   state.selectedProjectTaskId = null;
+  state.editingProjectTaskId = null;
   state.projectTasks = [];
   state.editingProjectId = null;
   render();
@@ -268,6 +326,7 @@ async function closeProject() {
 function closeProjectTask() {
   const previousTaskId = state.selectedProjectTaskId;
   state.selectedProjectTaskId = null;
+  state.editingProjectTaskId = null;
   render();
   document.querySelector(`[data-action="open-project-task"][data-task-id="${CSS.escape(String(previousTaskId))}"]`)?.focus();
 }
@@ -319,8 +378,10 @@ async function saveTask(task) {
   try {
     const saved = await window.ttm.saveTask(task);
     await refreshTasks();
+    if (state.activeView === 'projects') await refreshSelectedProjectTasks();
     state.justAddedTaskId = /^\d+$/.test(String(task.id)) ? '' : saved.id;
     state.editingTaskId = null;
+    state.editingProjectTaskId = null;
     render();
     if (state.justAddedTaskId) {
       window.setTimeout(() => {
@@ -341,6 +402,7 @@ async function moveTaskToDate(task, date) {
   try {
     await window.ttm.moveTask(String(task.id), date);
     await refreshTasks();
+    if (state.activeView === 'projects') await refreshSelectedProjectTasks();
     render();
     const label = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
       weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
@@ -349,6 +411,51 @@ async function moveTaskToDate(task, date) {
   } catch (error) {
     console.error('Could not move task:', error);
     setMessage(error.message || 'Could not move the task.', true);
+  }
+}
+
+function taskPatchFromEditForm(form, task) {
+  const values = new FormData(form);
+  const title = String(values.get('title') || '').trim();
+  const mins = window.keen.parseMinutes(values.get('mins'));
+  const estimateInput = String(values.get('estimateMins') || '').trim();
+  const estimateMins = estimateInput ? window.keen.parseMinutes(estimateInput) : null;
+  if (!title) {
+    setMessage('Task title is required.', true);
+    form.elements.title.focus();
+    return null;
+  }
+  if (mins == null || mins > 525600) {
+    setMessage('Enter time as minutes, 45m, 1.5h, or 1h30.', true);
+    form.elements.mins.focus();
+    return null;
+  }
+  if (estimateInput && (estimateMins == null || estimateMins <= 0 || estimateMins > 525600)) {
+    setMessage('Enter a positive estimate, such as 45m or 1h30.', true);
+    form.elements.estimateMins.focus();
+    return null;
+  }
+  const patch = {
+    ...task,
+    title,
+    tag: String(values.get('tag') || '').trim(),
+    mins,
+    estimateMins,
+  };
+  if (values.has('recurrence')) patch.recurrence = String(values.get('recurrence') || '');
+  if (values.has('status')) patch.status = String(values.get('status') || task.status);
+  return patch;
+}
+
+async function restoreHistoryTask(id) {
+  try {
+    await window.ttm.undoTask(id);
+    await refreshTasks();
+    render();
+    setMessage('Deleted task restored.');
+  } catch (error) {
+    console.error('Could not restore task from history:', error);
+    setMessage(error.message || 'Could not restore the task.', true);
   }
 }
 
@@ -480,6 +587,7 @@ function navigate(view) {
   }
   state.activeView = view;
   state.editingTaskId = null;
+  state.editingProjectTaskId = null;
   if (view !== 'dashboard') {
     drilldownRequest += 1;
     state.dashboard.drilldown = null;
@@ -591,12 +699,53 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'open-project-task') {
     state.selectedProjectTaskId = actionButton.dataset.taskId;
+    state.editingProjectTaskId = null;
     render();
     detailPanel.querySelector('[data-action="close-task-detail"]')?.focus();
     return;
   }
   if (action === 'close-task-detail') {
     closeProjectTask();
+    return;
+  }
+  if (action === 'edit-project-task' || action === 'cancel-project-task-edit') {
+    state.editingProjectTaskId = action === 'edit-project-task' ? state.selectedProjectTaskId : null;
+    render();
+    if (action === 'edit-project-task') detailPanel.querySelector('[data-project-task-edit] [name="title"]')?.focus();
+    return;
+  }
+  if (action === 'complete-project-task') {
+    const task = state.projectTasks.find((item) => item.id === state.selectedProjectTaskId);
+    if (task) void saveTask({ ...task, status: task.status === 'done' ? 'todo' : 'done' });
+    return;
+  }
+  if (action === 'open-task-day') {
+    const task = state.projectTasks.find((item) => item.id === state.selectedProjectTaskId);
+    if (task) {
+      state.currentDate = new Date(`${task.date}T12:00:00`);
+      navigate('today');
+    }
+    return;
+  }
+  if (action === 'move-project-task-today' || action === 'move-project-task-tomorrow') {
+    const task = state.projectTasks.find((item) => item.id === state.selectedProjectTaskId);
+    if (!task) return;
+    const offset = action === 'move-project-task-tomorrow' ? 1 : 0;
+    void moveTaskToDate(task, ymd(addDays(new Date(), offset)));
+    return;
+  }
+  if (action === 'open-history') {
+    state.selectedHistoryId = actionButton.dataset.historyId;
+    render();
+    return;
+  }
+  if (action === 'close-history-snapshot') {
+    state.selectedHistoryId = null;
+    render();
+    return;
+  }
+  if (action === 'restore-history') {
+    void restoreHistoryTask(actionButton.dataset.taskId);
     return;
   }
   if (action === 'edit-project') {
@@ -792,34 +941,30 @@ viewElement.addEventListener('submit', (event) => {
   event.preventDefault();
   const task = state.tasks[form.dataset.editForm];
   if (!task) return;
-  const values = new FormData(form);
-  const title = String(values.get('title') || '').trim();
-  const mins = window.keen.parseMinutes(values.get('mins'));
-  const estimateInput = String(values.get('estimateMins') || '').trim();
-  const estimateMins = estimateInput ? window.keen.parseMinutes(estimateInput) : null;
-  if (!title) {
-    setMessage('Task title is required.', true);
-    form.elements.title.focus();
+  const patch = taskPatchFromEditForm(form, task);
+  if (patch) void saveTask(patch);
+});
+
+detailPanel.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!form.matches('[data-project-task-edit]')) return;
+  event.preventDefault();
+  const task = state.projectTasks.find((item) => item.id === form.dataset.projectTaskEdit);
+  if (!task) return;
+  const patch = taskPatchFromEditForm(form, task);
+  if (patch) void saveTask(patch);
+});
+
+detailPanel.addEventListener('change', (event) => {
+  if (event.target.matches('[data-action="project-task-status"]')) {
+    const task = state.projectTasks.find((item) => item.id === state.selectedProjectTaskId);
+    if (task && event.target.value !== task.status) void saveTask({ ...task, status: event.target.value });
     return;
   }
-  if (mins == null || mins > 525600) {
-    setMessage('Enter time as minutes, 45m, 1.5h, or 1h30.', true);
-    form.elements.mins.focus();
-    return;
+  if (event.target.matches('[data-action="move-project-task-date"]')) {
+    const task = state.projectTasks.find((item) => item.id === state.selectedProjectTaskId);
+    if (task && event.target.value) void moveTaskToDate(task, event.target.value);
   }
-  if (estimateInput && (estimateMins == null || estimateMins <= 0 || estimateMins > 525600)) {
-    setMessage('Enter a positive estimate, such as 45m or 1h30.', true);
-    form.elements.estimateMins.focus();
-    return;
-  }
-  void saveTask({
-    ...task,
-    title,
-    tag: String(values.get('tag') || '').trim(),
-    mins,
-    estimateMins,
-    recurrence: String(values.get('recurrence') || ''),
-  });
 });
 
 viewElement.addEventListener('dragstart', (event) => {

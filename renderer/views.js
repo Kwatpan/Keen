@@ -208,22 +208,55 @@ function renderWeek() {
     ...week.open.map((task) => `<div class="attention-row"><span class="status-chip status-chip--${task.status}"><span class="status-dot" aria-hidden="true"></span>${task.status === 'doing' ? 'In progress' : 'To do'}</span>${escapeHtml(task.title)}</div>`),
   ].join('');
   const summary = summaryText(week);
-  const historyRows = week.history.map((event) => {
-    const eventDate = new Date(`${event.date}T12:00:00`);
-    const eventTime = new Date(event.occurredAt);
-    const eventLabels = { logged: 'Logged', completed: 'Completed', deleted: 'Deleted', restored: 'Restored' };
-    const label = eventLabels[event.type] || 'Updated';
-    const meta = [
-      formatDate(eventDate, { weekday: 'short', day: 'numeric', month: 'short' }),
-      eventTime.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      event.project,
-    ].filter(Boolean).map(escapeHtml).join(' · ');
-    return `<li class="history-row history-row--${escapeHtml(event.type)}">
-      <span class="history-event-label">${label}</span>
-      <span class="history-event-content"><strong>${escapeHtml(event.title)}</strong><small>${meta}</small></span>
-      ${event.minutes ? `<span class="history-event-time">${formatHours(event.minutes)}</span>` : ''}
-    </li>`;
+  const historyByDay = new Map();
+  week.history.forEach((event) => {
+    if (!historyByDay.has(event.date)) historyByDay.set(event.date, []);
+    historyByDay.get(event.date).push(event);
+  });
+  const historyGroups = [...historyByDay].map(([day, events], index) => {
+    const dateLabel = formatDate(new Date(`${day}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long' });
+    const rows = events.map((event) => {
+      const eventDate = new Date(`${event.date}T12:00:00`);
+      const taskDate = new Date(`${event.taskDate}T12:00:00`);
+      const eventTime = new Date(event.occurredAt);
+      const eventLabels = { logged: 'Logged', completed: 'Completed', deleted: 'Deleted', restored: 'Restored' };
+      const label = eventLabels[event.type] || 'Updated';
+      const meta = [
+        `Event ${formatDate(eventDate, { weekday: 'short', day: 'numeric', month: 'short' })} · ${eventTime.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`,
+        event.taskDate !== event.date
+          ? `Scheduled ${formatDate(taskDate, { weekday: 'short', day: 'numeric', month: 'short' })}`
+          : '',
+        event.project ? `Project ${event.project}` : '',
+      ].filter(Boolean).map(escapeHtml).join(' · ');
+      const restore = event.type === 'deleted' && !state.tasks[event.taskId]
+        ? `<button class="button button-secondary history-restore" type="button" data-action="restore-history" data-task-id="${escapeHtml(event.taskId)}">Restore</button>`
+        : '';
+      return `<li class="history-row history-row--${escapeHtml(event.type)}">
+        <button class="history-snapshot-trigger" type="button" data-action="open-history" data-history-id="${escapeHtml(event.id)}" aria-label="View saved task snapshot: ${escapeHtml(event.title)}">
+          <span class="history-event-label">${label}</span>
+          <span class="history-event-content"><strong>${escapeHtml(event.title)}</strong><small>${meta}</small></span>
+          ${event.minutes ? `<span class="history-event-time">${formatHours(event.minutes)}</span>` : ''}
+        </button>
+        ${restore}
+      </li>`;
+    }).join('');
+    return `<details class="history-day"${index === 0 ? ' open' : ''}>
+      <summary>${escapeHtml(dateLabel)} <span>${events.length} event${events.length === 1 ? '' : 's'}</span></summary>
+      <ol class="history-list">${rows}</ol>
+    </details>`;
   }).join('');
+  const selectedHistory = week.history.find((event) => event.id === state.selectedHistoryId);
+  const historySnapshot = selectedHistory ? `<section class="history-snapshot" aria-labelledby="history-snapshot-title">
+    <div><h3 id="history-snapshot-title">Saved task snapshot</h3><button class="text-button" type="button" data-action="close-history-snapshot">Close</button></div>
+    <dl>
+      <div><dt>Task</dt><dd>${escapeHtml(selectedHistory.title)}</dd></div>
+      <div><dt>Event</dt><dd>${escapeHtml(formatDate(new Date(`${selectedHistory.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · ${escapeHtml(new Date(selectedHistory.occurredAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</dd></div>
+      <div><dt>Scheduled for</dt><dd>${escapeHtml(formatDate(new Date(`${selectedHistory.taskDate}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</dd></div>
+      <div><dt>Project</dt><dd>${escapeHtml(selectedHistory.project || 'No project')}</dd></div>
+      <div><dt>Status</dt><dd>${escapeHtml(selectedHistory.status)}</dd></div>
+      <div><dt>Time spent</dt><dd>${formatHours(selectedHistory.minutes || 0)}</dd></div>
+    </dl>
+  </section>` : '';
   const historyDescription = [
     `${week.historyCounts.logged || 0} logged`,
     `${week.historyCounts.completed || 0} completed`,
@@ -238,7 +271,8 @@ function renderWeek() {
     </div>
     <section class="panel task-history-panel" aria-label="Task history for this week">
       <div class="history-heading"><div><h2 class="panel-title">Task history</h2><p class="history-summary">${historyDescription}</p></div></div>
-      ${historyRows ? `<ol class="history-list">${historyRows}</ol>` : '<p class="history-empty">Tasks you log, complete, delete, or restore this week will appear here.</p>'}
+      ${historyGroups ? `<div class="history-days">${historyGroups}</div>` : '<p class="history-empty">Tasks you log, complete, delete, or restore this week will appear here.</p>'}
+      ${historySnapshot}
     </section>
     <section class="panel"><h2 class="panel-title">By day</h2>${dayRows}</section>
     ${projectRows ? `<section class="panel"><h2 class="panel-title">By project</h2>${projectRows}</section>` : ''}
