@@ -60,8 +60,8 @@ function render() {
       <dl>
         <div><dt>Project</dt><dd>${escapeHtml(detailTask.tag || 'No project')}</dd></div>
         <div><dt>Date</dt><dd>${escapeHtml(formatDate(new Date(`${detailTask.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</dd></div>
-        <div><dt>Time logged</dt><dd>${formatHours(detailTask.mins || 0)}</dd></div>
-        ${detailTask.estimateMins ? `<div><dt>Estimate</dt><dd>${formatHours(detailTask.estimateMins)}</dd></div>` : ''}
+        <div><dt>Estimate</dt><dd>${detailTask.estimateMins ? formatHours(detailTask.estimateMins) : 'Not set'}</dd></div>
+        <div><dt>Time spent (manual)</dt><dd>${formatHours(detailTask.mins || 0)}</dd></div>
       </dl>
       ${detailTask.notes ? `<section class="detail-notes"><h4>Notes</h4><p>${escapeHtml(detailTask.notes)}</p></section>` : ''}
     </div>` : '';
@@ -492,7 +492,18 @@ function openCommandPalette() {
   commandInput.focus();
 }
 
+function closeTaskMenu(menu, returnFocus = false) {
+  if (!menu) return;
+  menu.hidden = true;
+  const trigger = menu.closest('.task-overflow')?.querySelector('.task-overflow-trigger');
+  trigger?.setAttribute('aria-expanded', 'false');
+  if (returnFocus) trigger?.focus();
+}
+
 document.addEventListener('click', (event) => {
+  if (!event.target.closest('.task-overflow')) {
+    viewElement.querySelectorAll('.task-overflow-menu:not([hidden])').forEach((menu) => closeTaskMenu(menu));
+  }
   const viewButton = event.target.closest('[data-view]');
   if (viewButton) {
     event.preventDefault();
@@ -528,6 +539,26 @@ document.addEventListener('click', (event) => {
   const actionButton = event.target.closest('[data-action]');
   if (!actionButton) return;
   const action = actionButton.dataset.action;
+  if (action === 'open-task-menu') {
+    viewElement.querySelectorAll('.task-overflow-menu:not([hidden])').forEach((menu) => {
+      menu.hidden = true;
+      menu.closest('.task-overflow')?.querySelector('.task-overflow-trigger')?.setAttribute('aria-expanded', 'false');
+    });
+    const menu = document.getElementById(actionButton.getAttribute('aria-controls'));
+    if (!menu) return;
+    menu.hidden = false;
+    actionButton.setAttribute('aria-expanded', 'true');
+    menu.querySelector('[data-menu-item]:not(:disabled)')?.focus();
+    return;
+  }
+  if (action === 'set-status') {
+    const card = actionButton.closest('.task-card');
+    const task = state.tasks[card?.dataset.id];
+    if (task && actionButton.dataset.status !== task.status) {
+      void saveTask({ ...task, status: actionButton.dataset.status });
+    }
+    return;
+  }
   if (action === 'open-project') {
     void openProject(Number(actionButton.dataset.projectId));
     return;
@@ -681,10 +712,6 @@ viewElement.addEventListener('change', (event) => {
     applyTaskFilters();
     return;
   }
-  if (event.target.dataset.action === 'status') {
-    const task = state.tasks[event.target.closest('.task-card')?.dataset.id];
-    if (task && event.target.value !== task.status) void saveTask({ ...task, status: event.target.value });
-  }
 });
 
 viewElement.addEventListener('submit', (event) => {
@@ -699,10 +726,17 @@ viewElement.addEventListener('submit', (event) => {
     const values = new FormData(form);
     const title = String(values.get('title') || '').trim();
     const mins = window.keen.parseMinutes(values.get('mins'));
+    const estimateInput = String(values.get('estimateMins') || '').trim();
+    const estimateMins = estimateInput ? window.keen.parseMinutes(estimateInput) : null;
     if (!title) return;
     if (mins == null || mins > 525600) {
       setMessage('Enter time as minutes, 45m, 1.5h, or 1h30.', true);
       form.elements.mins.focus();
+      return;
+    }
+    if (estimateInput && (estimateMins == null || estimateMins <= 0 || estimateMins > 525600)) {
+      setMessage('Enter a positive estimate, such as 45m or 1h30.', true);
+      form.elements.estimateMins.focus();
       return;
     }
     const task = {
@@ -711,6 +745,7 @@ viewElement.addEventListener('submit', (event) => {
       title,
       tag: String(values.get('tag') || '').trim(),
       mins,
+      estimateMins,
       recurrence: String(values.get('recurrence') || ''),
       status: 'todo',
     };
@@ -727,6 +762,8 @@ viewElement.addEventListener('submit', (event) => {
   const values = new FormData(form);
   const title = String(values.get('title') || '').trim();
   const mins = window.keen.parseMinutes(values.get('mins'));
+  const estimateInput = String(values.get('estimateMins') || '').trim();
+  const estimateMins = estimateInput ? window.keen.parseMinutes(estimateInput) : null;
   if (!title) {
     setMessage('Task title is required.', true);
     form.elements.title.focus();
@@ -737,11 +774,17 @@ viewElement.addEventListener('submit', (event) => {
     form.elements.mins.focus();
     return;
   }
+  if (estimateInput && (estimateMins == null || estimateMins <= 0 || estimateMins > 525600)) {
+    setMessage('Enter a positive estimate, such as 45m or 1h30.', true);
+    form.elements.estimateMins.focus();
+    return;
+  }
   void saveTask({
     ...task,
     title,
     tag: String(values.get('tag') || '').trim(),
     mins,
+    estimateMins,
     recurrence: String(values.get('recurrence') || ''),
   });
 });
@@ -787,6 +830,24 @@ viewElement.addEventListener('dragend', () => {
 });
 
 viewElement.addEventListener('keydown', (event) => {
+  const taskMenu = event.target.closest?.('.task-overflow-menu');
+  if (taskMenu && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') return;
+    const items = [...taskMenu.querySelectorAll('[data-menu-item]:not(:disabled)')];
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement);
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    items[(current + direction + items.length) % items.length].focus();
+    return;
+  }
+  if (taskMenu && event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeTaskMenu(taskMenu, true);
+    return;
+  }
   const heatmapCell = event.target.closest?.('[data-heat-date]');
   if (heatmapCell && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
     event.preventDefault();

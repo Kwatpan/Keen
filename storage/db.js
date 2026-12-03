@@ -360,8 +360,9 @@ function createRepo(db) {
   const workPatterns = db.prepare(
     `SELECT CAST(strftime('%w', task_date) AS INTEGER) AS weekday,
             COUNT(*) AS tasks, SUM(status = 'done') AS done, SUM(actual_min) AS minutes,
-            SUM(COALESCE(estimate_min, 0)) AS estimated_minutes,
-            SUM(CASE WHEN estimate_min IS NOT NULL THEN actual_min ELSE 0 END) AS actual_estimated_minutes
+            SUM(CASE WHEN estimate_min > 0 AND actual_min > 0 THEN 1 ELSE 0 END) AS comparable_tasks,
+            SUM(CASE WHEN estimate_min > 0 AND actual_min > 0 THEN estimate_min ELSE 0 END) AS estimated_minutes,
+            SUM(CASE WHEN estimate_min > 0 AND actual_min > 0 THEN actual_min ELSE 0 END) AS actual_estimated_minutes
      FROM tasks WHERE task_date BETWEEN ? AND ? AND deleted_at IS NULL
      GROUP BY weekday ORDER BY weekday`
   );

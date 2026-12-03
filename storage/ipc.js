@@ -54,6 +54,7 @@ function toView(row) {
     title: row.title,
     tag: row.project || '',
     mins: row.actual_min,
+    estimateMins: row.estimate_min,
     status: row.status,
     sortOrder: row.sort_order,
     recurrence: row.recurrence || '',
@@ -98,10 +99,17 @@ function validateTask(task) {
   if (task.status != null && !STATUS_VALUES.has(task.status)) throw new Error('Invalid task status');
   const mins = parseMinutes(task.mins);
   if (mins == null || mins > MAX_MINUTES) throw new Error('Invalid task time');
+  let estimateMins = null;
+  if (task.estimateMins != null && task.estimateMins !== '') {
+    estimateMins = parseMinutes(task.estimateMins);
+    if (estimateMins == null || estimateMins <= 0 || estimateMins > MAX_MINUTES) {
+      throw new Error('Invalid task estimate');
+    }
+  }
   if (task.recurrence != null && task.recurrence !== '' && !RECURRENCE_VALUES.has(task.recurrence)) {
     throw new Error('Invalid recurrence option');
   }
-  return { mins, id: task.id };
+  return { mins, estimateMins, id: task.id };
 }
 
 function registerIpc(ipcMain, repo, options = {}) {
@@ -181,7 +189,7 @@ function registerIpc(ipcMain, repo, options = {}) {
   });
 
   ipcMain.handle('tasks:save', (_event, task) => {
-    const { mins, id } = validateTask(task);
+    const { mins, estimateMins, id } = validateTask(task);
     const status = task.status || 'todo';
     const recurrence = task.recurrence || null;
     if (/^\d+$/.test(id)) {
@@ -191,6 +199,7 @@ function registerIpc(ipcMain, repo, options = {}) {
         title: task.title.trim(),
         project: task.tag?.trim() || null,
         actual_min: mins,
+        estimate_min: estimateMins,
         status,
         task_date: task.date,
         recurrence,
@@ -200,6 +209,7 @@ function registerIpc(ipcMain, repo, options = {}) {
       title: task.title.trim(),
       project: task.tag?.trim() || null,
       minutes: mins,
+      estimate_min: estimateMins,
       status,
       task_date: task.date,
       recurrence,

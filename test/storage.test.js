@@ -179,14 +179,18 @@ async function run() {
     assert.strictEqual(handlers['projects:create'](null, { name: 'No color' }).color, null);
 
     const added = handlers['tasks:save'](null, {
-      id: 'tnew123', date: '2026-11-04', title: ' New one ', tag: 'Beta', mins: '1h30', status: 'todo',
+      id: 'tnew123', date: '2026-11-04', title: ' New one ', tag: 'Beta',
+      mins: '1h30', estimateMins: '2h', status: 'todo',
     });
     assert.ok(/^\d+$/.test(added.id) && added.title === 'New one');
-    assert.strictEqual(added.mins, 90);
+    assert.deepStrictEqual([added.mins, added.estimateMins], [90, 120]);
     const edited = handlers['tasks:save'](null, {
-      ...added, title: 'Edited title', tag: 'Gamma', mins: '45m', status: 'doing',
+      ...added, title: 'Edited title', tag: 'Gamma', mins: '45m', estimateMins: '1h', status: 'doing',
     });
-    assert.deepStrictEqual([edited.title, edited.tag, edited.mins, edited.status], ['Edited title', 'Gamma', 45, 'doing']);
+    assert.deepStrictEqual(
+      [edited.title, edited.tag, edited.mins, edited.estimateMins, edited.status],
+      ['Edited title', 'Gamma', 45, 60, 'doing']
+    );
     const completedAdded = handlers['tasks:save'](null, { ...edited, status: 'done' });
     assert.strictEqual(completedAdded.status, 'done');
     assert.deepStrictEqual(
@@ -195,6 +199,25 @@ async function run() {
         .map((event) => event.type)
         .sort(),
       ['completed', 'logged']
+    );
+
+    handlers['tasks:save'](null, {
+      id: 'testimated1', date: '2026-11-12', title: 'Estimated and spent',
+      mins: 30, estimateMins: 60,
+    });
+    handlers['tasks:save'](null, {
+      id: 'testimated2', date: '2026-11-12', title: 'Estimate without spent',
+      mins: 0, estimateMins: 45,
+    });
+    handlers['tasks:save'](null, {
+      id: 'testimated3', date: '2026-11-12', title: 'Spent without estimate',
+      mins: 20,
+    });
+    assert.deepStrictEqual(
+      repo.workPatterns('2026-11-12', '2026-11-12').map((row) => [
+        row.tasks, row.comparable_tasks, row.estimated_minutes, row.actual_estimated_minutes,
+      ]),
+      [[3, 1, 60, 30]]
     );
 
     const source = handlers['tasks:save'](null, {
@@ -256,6 +279,8 @@ async function run() {
     assert.throws(() => handlers['tasks:save'](null, { id: 'tbad1', date: '2026-02-30', title: 'x' }), /date/);
     assert.throws(() => handlers['tasks:save'](null, { id: 'tbad2', date: '2026-11-04', title: 'x', status: 'invalid' }), /status/);
     assert.throws(() => handlers['tasks:save'](null, { id: 'tbad3', date: '2026-11-04', title: 'x', mins: 'soon' }), /time/);
+    assert.throws(() => handlers['tasks:save'](null, { id: 'tbad5', date: '2026-11-04', title: 'x', mins: 0, estimateMins: 'soon' }), /estimate/);
+    assert.throws(() => handlers['tasks:save'](null, { id: 'tbad6', date: '2026-11-04', title: 'x', mins: 0, estimateMins: 0 }), /estimate/);
     assert.throws(() => handlers['tasks:save'](null, { id: 'bad id', date: '2026-11-04', title: 'x' }), /id/);
     assert.throws(() => handlers['tasks:save'](null, { id: 'tbad4', date: '2026-11-04', title: 'x'.repeat(501) }), /title/);
     assert.throws(() => handlers['tasks:copy-unfinished'](null, 'not-a-date'), /date/);

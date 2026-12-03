@@ -223,8 +223,7 @@ h1 {
 }
 
 .button,
-.date-button,
-.task-action {
+.date-button {
   display: inline-flex;
   min-height: 40px;
   align-items: center;
@@ -248,8 +247,7 @@ h1 {
 }
 
 .button-secondary,
-.date-button,
-.task-action {
+.date-button {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
@@ -267,8 +265,7 @@ h1 {
   font-size: 19px;
 }
 
-.date-button:hover,
-.task-action:hover {
+.date-button:hover {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -282,7 +279,7 @@ h1 {
 .optional-chips {
   display: grid;
   grid-column: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, .7fr) minmax(132px, .75fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -445,18 +442,28 @@ h1 {
   flex: 1;
 }
 
+.task-edit-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.task-edit-field .text-input,
+.task-edit-field .select-input {
+  min-height: 36px;
+  padding: 6px 9px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+}
+
 .task-title-row {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 8px;
-}
-
-.task-action--edit {
-  min-height: 25px;
-  padding: 2px 7px;
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .repeat-indicator {
@@ -466,21 +473,12 @@ h1 {
 
 .task-edit-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(110px, .6fr) 100px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.task-edit-form > .text-input,
-.task-edit-form > .select-input {
-  min-height: 36px;
-  padding: 6px 9px;
-  font-size: 13px;
-}
-
-.repeat-label {
-  align-self: center;
-  color: var(--muted);
-  font-size: 12px;
+.task-edit-field--wide {
+  grid-column: 1 / -1;
 }
 
 .edit-actions {
@@ -495,14 +493,102 @@ h1 {
   font-size: 12px;
 }
 
-.task-status {
-  min-width: 96px;
-  min-height: 32px;
-  padding: 4px 22px 4px 8px;
+.task-overflow {
+  position: relative;
+  z-index: 4;
+  flex: none;
+}
+
+.task-overflow-trigger {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.task-overflow-trigger:hover,
+.task-overflow-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.task-overflow-menu {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  width: min(224px, calc(100vw - 48px));
+  max-height: min(420px, calc(100vh - 80px));
+  gap: 2px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.task-overflow-menu[hidden] {
+  display: none;
+}
+
+.task-menu-item {
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--ink);
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.task-menu-item:hover,
+.task-menu-item:focus-visible {
+  background: var(--accent-tint);
+  color: var(--accent-hover);
+}
+
+.task-menu-item--danger {
+  color: #A13737;
+}
+
+:root[data-theme="dark"] .task-menu-item--danger {
+  color: #F0A2A2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .task-menu-item--danger {
+    color: #F0A2A2;
+  }
+}
+
+.task-menu-label {
+  padding: 7px 9px 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.task-menu-statuses {
+  display: grid;
+  gap: 2px;
+}
+
+.time-entry-note {
+  margin: 8px 0 0;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -559,29 +645,6 @@ h1 {
 
 .status-chip--blocked .status-dot {
   background: var(--status-blocked);
-}
-
-.task-actions {
-  display: flex;
-  flex: none;
-  gap: 6px;
-}
-
-.task-action {
-  min-height: 32px;
-  padding: 5px 9px;
-  font-size: 12px;
-}
-
-.task-action--delete {
-  width: 32px;
-  padding: 0;
-  color: var(--muted);
-}
-
-.task-action--move {
-  width: 30px;
-  padding: 0;
 }
 
 .task-totals {
@@ -1400,11 +1463,7 @@ h1 {
 
   .optional-chips {
     grid-column: 1;
-    grid-template-columns: minmax(0, 1fr) minmax(96px, .7fr);
-  }
-
-  .optional-chips .select-input {
-    grid-column: 1 / -1;
+    grid-template-columns: 1fr;
   }
 
   .entry-form > .button {
@@ -1427,20 +1486,11 @@ h1 {
   }
 
   .task-content {
-    flex-basis: calc(100% - 75px);
+    flex: 1 1 0;
   }
 
-  .task-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .task-edit-form {
-    grid-template-columns: minmax(0, 1fr) minmax(90px, .65fr);
-  }
-
-  .task-edit-form .repeat-label {
-    grid-column: 1;
+  .task-overflow-menu {
+    right: -4px;
   }
 
   .toast {
@@ -1539,10 +1589,6 @@ h1 {
 
   .panel {
     padding: 15px;
-  }
-
-  .task-action--block {
-    font-size: 11px;
   }
 
   .settings-row {
@@ -2018,14 +2064,12 @@ button.heatmap-cell {
   }
 }
 
-:root[data-theme="dark"] .brand-mark,
 :root[data-theme="dark"] .button,
 :root[data-theme="dark"] .task-card--done .task-check {
   color: #121820;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="dark"]) .brand-mark,
   :root:not([data-theme="light"]):not([data-theme="dark"]) .button,
   :root:not([data-theme="light"]):not([data-theme="dark"]) .task-card--done .task-check {
     color: #121820;

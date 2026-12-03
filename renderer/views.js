@@ -35,43 +35,55 @@ function taskMarkup(task, index, tasks, filtered) {
   const id = escapeHtml(task.id);
   const status = ['todo', 'doing', 'done', 'blocked'].includes(task.status) ? task.status : 'todo';
   const project = task.tag ? `<span class="project-chip">${escapeHtml(task.tag)}</span>` : '';
-  const time = task.mins ? `<span>${formatHours(task.mins)}</span>` : '';
+  const activeStatus = status === 'doing' || status === 'blocked'
+    ? `<span class="status-chip status-chip--${status}"><span class="status-dot" aria-hidden="true"></span>${status === 'doing' ? 'In progress' : 'Blocked'}</span>`
+    : '';
+  const estimate = task.estimateMins ? `<span>Estimate ${formatHours(task.estimateMins)}</span>` : '';
+  const time = task.mins ? `<span>Spent ${formatHours(task.mins)}</span>` : '';
   const editing = state.editingTaskId === task.id;
   const moveDisabled = filtered ? ' disabled title="Clear filters to reorder tasks"' : '';
   const edit = editing ? `<form class="task-edit-form" data-edit-form="${id}">
-      <label class="sr-only" for="edit-title-${id}">Task title</label>
-      <input class="text-input" id="edit-title-${id}" name="title" data-focus-key="edit-title" value="${escapeHtml(task.title)}" maxlength="500" required>
-      <label class="sr-only" for="edit-project-${id}">Project</label>
-      <input class="text-input" id="edit-project-${id}" name="tag" list="project-suggestions" value="${escapeHtml(task.tag)}" maxlength="120" placeholder="Project">
-      <label class="sr-only" for="edit-mins-${id}">Time</label>
-      <input class="text-input" id="edit-mins-${id}" name="mins" value="${escapeHtml(task.mins ? formatHours(task.mins) : '')}" placeholder="Time, e.g. 1h30">
-      <label class="repeat-label" for="edit-repeat-${id}">Repeat</label>
+      <label class="task-edit-field task-edit-field--wide">Task title
+        <input class="text-input" id="edit-title-${id}" name="title" data-focus-key="edit-title" value="${escapeHtml(task.title)}" maxlength="500" required>
+      </label>
+      <label class="task-edit-field">Project
+        <input class="text-input" id="edit-project-${id}" name="tag" list="project-suggestions" value="${escapeHtml(task.tag)}" maxlength="120" placeholder="Optional">
+      </label>
+      <label class="task-edit-field">Estimate
+        <input class="text-input" id="edit-estimate-${id}" name="estimateMins" value="${escapeHtml(task.estimateMins ? formatHours(task.estimateMins) : '')}" placeholder="e.g. 1h30">
+      </label>
+      <label class="task-edit-field">Time spent (manual)
+        <input class="text-input" id="edit-mins-${id}" name="mins" value="${escapeHtml(task.mins ? formatHours(task.mins) : '')}" placeholder="e.g. 45m">
+      </label>
+      <label class="task-edit-field">Repeat
       <select class="select-input" id="edit-repeat-${id}" name="recurrence">
         <option value=""${!task.recurrence ? ' selected' : ''}>Does not repeat</option>
         <option value="daily"${task.recurrence === 'daily' ? ' selected' : ''}>Every day</option>
         <option value="weekdays"${task.recurrence === 'weekdays' ? ' selected' : ''}>Weekdays</option>
         <option value="weekly"${task.recurrence === 'weekly' ? ' selected' : ''}>Every week</option>
       </select>
+      </label>
       <div class="edit-actions"><button class="button" type="submit">Save changes</button><button class="button button-secondary" type="button" data-action="cancel-edit">Cancel</button></div>
     </form>`
-    : `<div class="task-title-row"><span class="task-title">${escapeHtml(task.title)}</span><button class="task-action task-action--edit" type="button" data-action="edit" aria-label="Edit ${escapeHtml(task.title)}">Edit</button></div>
-      <div class="task-meta">${project}${time}${task.recurrence ? '<span class="repeat-indicator" title="Repeats">Repeats</span>' : ''}</div>`;
+    : `<div class="task-title-row"><span class="task-title">${escapeHtml(task.title)}</span></div>
+      <div class="task-meta">${activeStatus}${project}${estimate}${time}${task.recurrence ? `<span class="repeat-indicator">${({ daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly' })[task.recurrence] || 'Repeats'}</span>` : ''}</div>`;
   const entering = state.justAddedTaskId === task.id ? ' task-card--entering' : '';
   return `<article class="task-card${status === 'done' ? ' task-card--done' : ''}${entering}" data-id="${id}" data-title="${escapeHtml(task.title.toLocaleLowerCase())}" data-project="${escapeHtml(task.tag.toLocaleLowerCase())}" data-status="${status}">
     <button class="drag-handle" type="button" draggable="${!filtered}" aria-label="Drag to reorder ${escapeHtml(task.title)}" title="Drag to reorder">⠿</button>
     <button class="task-check" type="button" role="checkbox" data-action="toggle" aria-label="${status === 'done' ? 'Reopen' : 'Complete'} ${escapeHtml(task.title)}" aria-checked="${status === 'done'}">${status === 'done' ? '✓' : ''}</button>
     <div class="task-content">${edit}</div>
-    <div class="task-actions">
-      <label class="sr-only" for="status-${id}">Status for ${escapeHtml(task.title)}</label>
-      <select class="task-status" id="status-${id}" data-action="status" aria-label="Status for ${escapeHtml(task.title)}">
-        <option value="todo"${status === 'todo' ? ' selected' : ''}>To do</option>
-        <option value="doing"${status === 'doing' ? ' selected' : ''}>Doing</option>
-        <option value="done"${status === 'done' ? ' selected' : ''}>Done</option>
-        <option value="blocked"${status === 'blocked' ? ' selected' : ''}>Blocked</option>
-      </select>
-      <button class="task-action task-action--move" type="button" data-action="move" data-direction="-1" aria-label="Move ${escapeHtml(task.title)} up" title="Move up"${index === 0 ? ' disabled' : ''}${moveDisabled}>↑</button>
-      <button class="task-action task-action--move" type="button" data-action="move" data-direction="1" aria-label="Move ${escapeHtml(task.title)} down" title="Move down"${index === tasks.length - 1 ? ' disabled' : ''}${moveDisabled}>↓</button>
-      <button class="task-action task-action--delete" type="button" data-action="delete" aria-label="Delete ${escapeHtml(task.title)}">×</button>
+    <div class="task-overflow">
+      <button class="task-overflow-trigger" type="button" data-action="open-task-menu" aria-label="More actions for ${escapeHtml(task.title)}" aria-haspopup="true" aria-expanded="false" aria-controls="task-menu-${id}">⋯</button>
+      <div class="task-overflow-menu" id="task-menu-${id}" role="menu" aria-label="Actions for ${escapeHtml(task.title)}" hidden>
+        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="edit">Edit task</button>
+        <div class="task-menu-statuses" role="group" aria-label="Change status">
+          <span class="task-menu-label" aria-hidden="true">Change status</span>
+          ${[['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done'], ['blocked', 'Blocked']].map(([value, label]) => `<button class="task-menu-item" type="button" role="menuitemradio" aria-checked="${status === value}" data-menu-item data-action="set-status" data-status="${value}">${label}${status === value ? ' · Current' : ''}</button>`).join('')}
+        </div>
+        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move" data-direction="-1" aria-label="Move ${escapeHtml(task.title)} up"${index === 0 ? ' disabled' : ''}${moveDisabled}>Move up</button>
+        <button class="task-menu-item" type="button" role="menuitem" data-menu-item data-action="move" data-direction="1" aria-label="Move ${escapeHtml(task.title)} down"${index === tasks.length - 1 ? ' disabled' : ''}${moveDisabled}>Move down</button>
+        <button class="task-menu-item task-menu-item--danger" type="button" role="menuitem" data-menu-item data-action="delete">Delete task</button>
+      </div>
     </div>
   </article>`;
 }
@@ -95,16 +107,25 @@ function renderToday() {
       <form class="entry-form" id="task-form">
         <input class="text-input task-title-input" name="title" data-focus-key="task-title" placeholder="What are you working on?" autocomplete="off" maxlength="500" required aria-label="Task title">
         <div class="optional-chips" id="optional-chips" hidden>
-          <input class="text-input" name="tag" list="project-suggestions" placeholder="Project (optional)" autocomplete="off" maxlength="120" aria-label="Project">
-          <input class="text-input" name="mins" placeholder="Time, e.g. 1h30" autocomplete="off" aria-label="Time">
-          <label class="sr-only" for="new-repeat">Recurring task</label>
+          <label class="task-edit-field">Project
+            <input class="text-input" name="tag" list="project-suggestions" placeholder="Optional" autocomplete="off" maxlength="120" aria-label="Project">
+          </label>
+          <label class="task-edit-field">Estimate
+            <input class="text-input" name="estimateMins" placeholder="e.g. 1h30" autocomplete="off" aria-label="Estimate">
+          </label>
+          <label class="task-edit-field">Time spent (manual)
+            <input class="text-input" name="mins" placeholder="e.g. 45m" autocomplete="off" aria-label="Time spent (manual)">
+          </label>
+          <label class="task-edit-field">Repeat
           <select class="select-input" id="new-repeat" name="recurrence" aria-label="Recurring task">
             <option value="">Does not repeat</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option>
           </select>
+          </label>
         </div>
         <datalist id="project-suggestions">${projectOptions}</datalist>
         <button class="button" type="submit">Add task</button>
       </form>
+      <p class="time-entry-note">Time spent is entered manually.</p>
       <div class="add-secondary"><button class="text-button" type="button" data-action="copy-yesterday">Copy yesterday’s unfinished tasks</button></div>
     </section>
     <section class="task-filters" aria-label="Filter tasks">
@@ -297,7 +318,7 @@ function projectTaskCard(task, index) {
   const date = formatDate(new Date(`${task.date}T12:00:00`), { weekday: 'short', day: 'numeric', month: 'short' });
   return `<button class="project-task" type="button" data-task-index="${Math.min(index, 12)}" data-action="open-project-task" data-task-id="${id}" aria-label="Open task details: ${escapeHtml(task.title)}">
     <span class="project-task-heading"><strong>${escapeHtml(task.title)}</strong><span class="status-chip status-chip--${status}"><span class="status-dot" aria-hidden="true"></span>${status === 'doing' ? 'In progress' : status === 'todo' ? 'To do' : status === 'done' ? 'Done' : 'Blocked'}</span></span>
-    <span class="project-task-meta"><span>${escapeHtml(date)}</span>${task.mins ? `<span>${formatHours(task.mins)}</span>` : ''}</span>
+    <span class="project-task-meta"><span>${escapeHtml(date)}</span>${task.estimateMins ? `<span>Estimate ${formatHours(task.estimateMins)}</span>` : ''}${task.mins ? `<span>Spent ${formatHours(task.mins)}</span>` : ''}</span>
   </button>`;
 }
 
@@ -529,14 +550,17 @@ function projectSummaryMarkup(data) {
 function dashboardPatterns(data) {
   const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const busiest = [...data.patterns].sort((a, b) => b.tasks - a.tasks)[0];
+  const taskCount = data.patterns.reduce((sum, row) => sum + row.tasks, 0);
+  const comparableTasks = data.patterns.reduce((sum, row) => sum + row.comparable_tasks, 0);
+  const excludedTasks = taskCount - comparableTasks;
   const estimated = data.patterns.reduce((sum, row) => sum + row.estimated_minutes, 0);
   const actual = data.patterns.reduce((sum, row) => sum + row.actual_estimated_minutes, 0);
   const variance = estimated ? Math.round(((actual - estimated) / estimated) * 100) : null;
   const varianceLabel = variance === null ? 'No estimates yet'
     : `${variance > 0 ? '+' : ''}${variance}% vs estimate`;
   return `<section class="dashboard-patterns" aria-label="Work patterns">
-    <div class="stat-card"><span class="stat-label">Busiest weekday</span><strong class="stat-value">${busiest ? weekdayNames[busiest.weekday] : '—'}</strong><span class="stat-label">${busiest?.tasks || 0} active tasks</span></div>
-    <div class="stat-card"><span class="stat-label">Estimate vs actual</span><strong class="stat-value">${estimated ? `${formatHours(actual)} / ${formatHours(estimated)}` : '—'}</strong><span class="stat-label">${varianceLabel}</span></div>
+    <div class="stat-card"><span class="stat-label">Busiest weekday</span><strong class="stat-value">${busiest ? weekdayNames[busiest.weekday] : '—'}</strong><span class="stat-label">${busiest?.tasks || 0} tasks</span></div>
+    <div class="stat-card"><span class="stat-label">Estimate vs time spent</span><strong class="stat-value">${comparableTasks ? `${formatHours(estimated)} estimated · ${formatHours(actual)} spent` : '—'}</strong><span class="stat-label">${comparableTasks ? `${varianceLabel} · ${comparableTasks} tasks compared` : 'No tasks with both estimate and time spent yet'}${excludedTasks ? ` · ${excludedTasks} excluded (missing estimate or time spent)` : ''}</span></div>
   </section>`;
 }
 
